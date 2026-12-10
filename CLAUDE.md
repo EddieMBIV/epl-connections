@@ -17,7 +17,14 @@ Run `python src/build_dataset.py` from the project root → `player_club_season.
   `raw/wikipedia/`.
 - `src/build_dataset.py` — Kaggle + corrections for 2024-25 onward: drops late joiners
   without evidence, adds leavers (15 Aug → 1 Jul) who were in the prior-season squad or
-  arrived that season. Added rows only for clubs in the PL that season.
+  arrived that season. Added rows only for clubs in the PL that season. Also writes
+  from_date/to_date (2024-25 on) for mid-season arrivals and departures.
+- `src/build_graph.py` — `python src/build_graph.py` → `data/` (git-ignored): teammate
+  edges (weight = club-seasons shared), players, `graph.pkl`. Pairs whose dates never
+  overlapped are skipped.
+- `src/paths.py` — `python src/paths.py "Alan Shearer" "Erling Haaland"`. Shortest
+  path; ties broken by most shared club-seasons. Name lookup ignores accents/case and
+  lists candidates when ambiguous (pass a player_id to pick one).
 - `src/fbref_scrape.py` — original FBref scraper. Unused: FBref returned 403 on the
   first request (Dec 2026). Kept for reference.
 - `docs/data-feasibility.md` — data source research and design decisions. Read it
@@ -40,9 +47,8 @@ include unused players), not "played together".
 
 ## Planned next steps
 1. ~~Build player_club_season.csv~~ (done, Dec 2026).
-2. `src/build_graph.py`: group by (club_id, season) → teammate edges in networkx;
-   store edge attributes (club, seasons shared).
-3. `shortest_path(player_a, player_b)` with fuzzy name lookup → explain the chain.
+2. ~~`src/build_graph.py`~~ (done).
+3. ~~Shortest path with name lookup~~ (done, `src/paths.py`).
 4. Centrality stats (degree, closeness) → "most connected PL player".
 5. Interactive viz: pyvis first, then D3/sigma.js page.
 
