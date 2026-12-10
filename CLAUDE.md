@@ -6,22 +6,40 @@ shortest paths, most-connected players, and an interactive visualization.
 
 Prefer Python; explain non-obvious steps briefly.
 
-## Layout
-- `src/fbref_scrape.py` — downloads FBref league + club-season pages into `raw/`
-  (cached, skipped if present), then parses to `player_club_season.csv`.
-- `docs/data-feasibility.md` — data source research and open design decisions. Read it
+## Data pipeline
+Run `python src/build_dataset.py` from the project root → `player_club_season.csv`
+(one row per player per club per PL season; git-ignored).
+- `src/kaggle_squads.py` — loads the Kaggle Transfermarkt squad lists (samoilovmikhail,
+  pinned to version 5 via kagglehub). Complete for 1992-93 → 2023-24; from 2024-25 on
+  each season is a squad snapshot (misses mid-season leavers, includes some later joiners).
+- `src/wikipedia_transfers.py` — dated transfer/loan tables from Wikipedia club-season
+  pages; Wikipedia article → Transfermarkt id via Wikidata (P2446). Cached in
+  `raw/wikipedia/`.
+- `src/build_dataset.py` — Kaggle + corrections for 2024-25 onward: drops late joiners
+  without evidence, adds leavers (15 Aug → 1 Jul) who were in the prior-season squad or
+  arrived that season. Added rows only for clubs in the PL that season.
+- `src/fbref_scrape.py` — original FBref scraper. Unused: FBref returned 403 on the
+  first request (Dec 2026). Kept for reference.
+- `docs/data-feasibility.md` — data source research and design decisions. Read it
   before changing data sources.
-- `raw/` — cached HTML (git-ignored). Never delete it without asking.
+- `raw/` — cached downloads (git-ignored). Never delete it without asking.
+
+An edge means "registered at the same club in the same PL season" (squad lists
+include unused players), not "played together".
 
 ## Rules
-- FBref limit: max 10 requests/minute. Keep DELAY_SECONDS >= 7. On a 403/429, stop;
-  never add workarounds to evade rate limiting or bot detection.
+- On a 403/429 from any site, stop; never add workarounds to evade rate limiting or
+  bot detection.
+- Wikipedia/Wikidata API: keep DELAY_SECONDS >= 3 and the User-Agent with the repo URL
+  (Wikimedia policy; we were throttled without it).
+- FBref (if ever retried): max 10 requests/minute, DELAY_SECONDS >= 7, test on a single
+  season (LAST_SEASON = FIRST_SEASON) before full runs.
 - Always parse from the `raw/` cache; don't re-download to fix parsing bugs.
-- Key players by FBref `player_id`, never by name (names collide).
-- Test scraping on a single season (set LAST_SEASON = FIRST_SEASON) before full runs.
+- Key players and clubs by Transfermarkt id, never by name (names collide). Players
+  from Wikipedia without a Transfermarkt id are skipped, never name-matched.
 
 ## Planned next steps
-1. Validate scraper on 1992-93; full download.
+1. ~~Build player_club_season.csv~~ (done, Dec 2026).
 2. `src/build_graph.py`: group by (club_id, season) → teammate edges in networkx;
    store edge attributes (club, seasons shared).
 3. `shortest_path(player_a, player_b)` with fuzzy name lookup → explain the chain.
