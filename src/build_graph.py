@@ -5,6 +5,12 @@ Node = player (Transfermarkt id). Edge = the two players were registered at the
 same club in the same Premier League season. Each edge stores every club-season
 they shared, so a pair who were together at two clubs keeps both.
 
+Overlap rule: from 2024-25 on, player_club_season.csv has from_date/to_date
+for players who arrived or left mid-season. Two players only become teammates
+if their date ranges overlap (e.g. someone who left in September and someone
+who arrived in January were never at the club together). Blank dates mean the
+whole season, which is always the case before 2024-25.
+
 Speed: instead of looping over every club-season in Python, the table is joined
 to itself on (club_id, season_start). That produces every teammate pair at once
 (about 900k pairings) in vectorised pandas. Pairs are then grouped so each
@@ -29,17 +35,26 @@ OUT_DIR = Path("data")
 
 
 def load_rows() -> pd.DataFrame:
-    cols = ["player_id", "player", "club_id", "club", "season", "season_start", "position"]
-    df = pd.read_csv(INPUT, usecols=cols)
-    return df.drop_duplicates(["player_id", "club_id", "season_start"])
+    cols = ["player_id", "player", "club_id", "club", "season", "season_start", "position",
+            "from_date", "to_date"]
+    df = pd.read_csv(INPUT, usecols=cols, parse_dates=["from_date", "to_date"])
+    df = df.drop_duplicates(["player_id", "club_id", "season_start"])
+    # Blank dates = whole season. Season runs 1 Jul -> 1 Jul.
+    df["from_date"] = df["from_date"].fillna(pd.to_datetime(df.season_start.astype(str) + "-07-01"))
+    df["to_date"] = df["to_date"].fillna(pd.to_datetime((df.season_start + 1).astype(str) + "-07-01"))
+    return df
 
 
-def teammate_edges(df: pd.DataFrame) -> pd.DataFrame:
-    """One row per player pair (a < b): weight = club-seasons shared, plus their labels."""
-    keys = df[["player_id", "club_id", "season_start", "club", "season"]]
-    pairs = keys.merge(keys[["player_id", "club_id", "season_start"]],
+def teammate_edges(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """One row per player pair (a < b): weight = club-seasons shared, plus their labels.
+    Also returns how many club-season pairings were dropped for not overlapping."""
+    keys = df[["player_id", "club_id", "season_start", "club", "season", "from_date", "to_date"]]
+    pairs = keys.merge(keys[["player_id", "club_id", "season_start", "from_date", "to_date"]],
                        on=["club_id", "season_start"], suffixes=("_a", "_b"))
     pairs = pairs[pairs.player_id_a < pairs.player_id_b]  # each pair once, no self-pairs
+    overlap = (pairs.from_date_a <= pairs.to_date_b) & (pairs.from_date_b <= pairs.to_date_a)
+    n_dropped = int((~overlap).sum())
+    pairs = pairs[overlap]
 
     pairs = pairs.sort_values("season_start")
     pairs["stint"] = pairs["club"] + " " + pairs["season"]
@@ -50,7 +65,7 @@ def teammate_edges(df: pd.DataFrame) -> pd.DataFrame:
                        clubs=("club", lambda s: "|".join(dict.fromkeys(s))),
                        shared=("stint", "|".join))
                   .reset_index())
-    return edges
+    return edges, n_dropped
 
 
 def player_table(df: pd.DataFrame) -> pd.DataFrame:
@@ -104,7 +119,8 @@ def summarize(G: nx.Graph, edges: pd.DataFrame) -> None:
 
 if __name__ == "__main__":
     df = load_rows()
-    edges = teammate_edges(df)
+    edges, n_dropped = teammate_edges(df)
+    print(f"Skipped {n_dropped:,} same-club-season pairings whose dates never overlapped\n")
     players = player_table(df)
     G = build_graph(edges, players)
 

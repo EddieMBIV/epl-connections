@@ -55,6 +55,29 @@ def wikipedia_pages(kg: pd.DataFrame) -> list[tuple[int, str]]:
     return sorted(pages)
 
 
+def add_tenure_dates(df: pd.DataFrame, moves: pd.DataFrame) -> pd.DataFrame:
+    """Add from_date / to_date: when the player was at the club within the season.
+
+    Only for FILL_SEASONS, where Wikipedia gives dated moves: from_date = arrival
+    date if they arrived during the season, to_date = departure date if they left
+    during it. Blank means "whole season" (always the case before 2024-25, where
+    there are no reliable dates). If the dates contradict each other (e.g. loaned
+    out in August and recalled in January), both are left blank: whole season.
+    """
+    key = ["player_id", "club_id", "season_start"]
+    m = moves[moves.season_start.isin(FILL_SEASONS)]
+    arr = m[m.direction == "in"].groupby(key)["date"].min().rename("from_date")
+    dep = m[m.direction == "out"].groupby(key)["date"].max().rename("to_date")
+    df = df.merge(arr, on=key, how="left").merge(dep, on=key, how="left")
+
+    # Arrivals before the season started (e.g. 1 July signings) are just "whole season".
+    season_start = pd.to_datetime(df.season_start.astype(str) + "-08-01").dt.date
+    df.loc[df.from_date.notna() & (df.from_date <= season_start), "from_date"] = None
+    bad = df.from_date.notna() & df.to_date.notna() & (df.to_date < df.from_date)
+    df.loc[bad, ["from_date", "to_date"]] = None
+    return df
+
+
 def build() -> tuple[pd.DataFrame, dict]:
     kg = load_kaggle()
     club_ids = kg.drop_duplicates("club").set_index("club")["club_id"]
@@ -108,6 +131,7 @@ def build() -> tuple[pd.DataFrame, dict]:
 
     df = pd.concat([rows.drop(columns="joined_on"), added], ignore_index=True)
     df = df.drop_duplicates(["player_id", "club_id", "season_start"])
+    df = add_tenure_dates(df, moves)
     df.insert(4, "season", df["season_start"].astype(str) + "-" + (df["season_start"] + 1).astype(str))
     df = df.sort_values(["season_start", "club", "player"]).reset_index(drop=True)
 
