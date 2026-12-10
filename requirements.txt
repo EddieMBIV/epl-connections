@@ -4,3 +4,4 @@ lxml
 pandas
 networkx
 pyvis
+kagglehub
