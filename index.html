@@ -110,14 +110,29 @@ select { font: inherit; color: inherit; height: 34px; padding: 0 8px; border: 1p
 canvas { display: block; width: 100%; touch-action: pan-y; }
 .tip { position: absolute; z-index: 4; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 13px; max-width: 260px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
 .tip b { display: block; }
+.info { width: 26px; height: 26px; margin-left: 10px; padding: 0; border: 1.5px solid var(--ink-2); border-radius: 50%; background: none; color: var(--ink-2);
+  font: 600 italic 15px/1 Georgia, serif; vertical-align: middle; cursor: pointer; }
+.info:hover, .info[aria-expanded="true"] { border-color: var(--ink); color: var(--ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.about { max-width: 75ch; margin-top: 14px; }
+.about p + p { margin-top: 8px; }
+.about a { color: var(--mate); }
 footer { margin-top: 18px; max-width: 75ch; }
 [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Premier League Connections <img id="pl" alt="" hidden></h1>
+  <h1>Premier League Connections <img id="pl" alt="" hidden><button class="info" id="info" aria-expanded="false" aria-controls="about" title="About this site"><span aria-hidden="true">i</span><span class="sr">About this site</span></button></h1>
   <p class="muted" id="intro">Loading players…</p>
+  <section class="card about" id="about" hidden>
+    <h2>What is this?</h2>
+    <p>It's <a href="https://en.wikipedia.org/wiki/Six_Degrees_of_Kevin_Bacon" target="_blank" rel="noopener">Six Degrees of Kevin Bacon</a> for football.
+      That game links any actor to Kevin Bacon through films they've shared, and the surprise is how few steps it takes.</p>
+    <p>Here, two players are linked if they were registered with the same club in the same Premier League season.
+      Pick any two players since 1992 to see the shortest chain of teammates between them, explore how players and clubs connect,
+      or try to find a chain yourself in Play.</p>
+  </section>
 
   <div class="tabs" role="group" aria-label="View">
     <button class="btn" id="tab-map" aria-pressed="true">Player map</button>
@@ -1449,6 +1464,7 @@ function view(name) {
   stats.show(name === "stats");
   play.show(name === "play");
 }
+$("info").onclick = () => { const open = $("about").hidden; $("about").hidden = !open; $("info").setAttribute("aria-expanded", open); };
 $("tab-map").onclick = () => view("map");
 $("tab-net").onclick = () => view("net");
 $("tab-stats").onclick = () => view("stats");
