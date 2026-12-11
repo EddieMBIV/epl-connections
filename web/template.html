@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Premier League connections</title>
+<!-- Built by src/build_site.py, which replaces the data placeholder below. -->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --dot: #c2c2c2; --mate: #257de0; --path: #f47230;
+  --border: rgba(11,11,11,.10); --wash: #f1f1f1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --dot: #555555; --mate: #338ced; --path: #e76624;
+    --border: rgba(255,255,255,.10); --wash: #262626;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 4px; }
+h2 { font-size: 17px; line-height: 1.3; margin: 0 0 10px; }
+p { margin: 0; }
+.muted { color: var(--ink-2); }
+.small { font-size: 13px; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 20px 0 16px; }
+.combo { position: relative; flex: 1 1 220px; max-width: 320px; min-width: 0; }
+.combo label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+input, button { font: inherit; color: inherit; }
+input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); }
+.btn { height: 40px; padding: 0 14px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--wash); }
+:focus-visible { outline: 2px solid var(--mate); outline-offset: 2px; }
+.options { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; max-height: 320px; overflow: auto; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+.options li { padding: 6px 8px; border-radius: 5px; cursor: pointer; }
+.options li span { display: block; font-size: 12px; color: var(--ink-2); }
+.options li[aria-selected="true"], .options li:hover { background: var(--wash); }
+.options li.none { cursor: default; color: var(--ink-2); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; min-width: 0; }
+.columns { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: start; margin-bottom: 16px; }
+@media (max-width: 800px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+.chain { list-style: none; margin: 0; padding: 0; }
+.chain .who { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.chain .who::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--path); }
+.chain .how { margin-left: 5px; padding: 6px 0 6px 15px; border-left: 2px solid var(--path); color: var(--ink-2); font-size: 14px; }
+.link { border: 0; padding: 0; background: none; text-align: left; cursor: pointer; font-weight: inherit; }
+.link:hover { text-decoration: underline; }
+.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rank th { text-align: left; font-weight: 400; color: var(--ink-2); font-size: 13px; padding: 0 0 4px; }
+.rank td { padding: 3px 0; vertical-align: top; }
+.rank td + td, .rank th + th { padding-left: 12px; }
+.rank .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.actions .btn { height: 34px; font-size: 14px; }
+.maphead { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.zoom { display: flex; gap: 6px; }
+.zoom .btn { height: 34px; min-width: 38px; padding: 0 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; }
+#mapbox { position: relative; }
+canvas { display: block; width: 100%; touch-action: pan-y; }
+#tip { position: absolute; z-index: 4; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 13px; max-width: 260px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+#tip b { display: block; }
+footer { margin-top: 18px; max-width: 75ch; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Premier League connections</h1>
+  <p class="muted" id="intro">Loading players…</p>
+
+  <div class="controls">
+    <div class="combo" id="combo-from"></div>
+    <div class="combo" id="combo-to"></div>
+    <button class="btn" id="swap">Swap</button>
+    <button class="btn" id="random">Random pair</button>
+  </div>
+
+  <div class="columns">
+    <section class="card" aria-live="polite">
+      <h2 id="result"></h2>
+      <ol class="chain" id="chain"></ol>
+    </section>
+    <section class="card" id="panel"></section>
+  </div>
+
+  <section class="card">
+    <div class="maphead">
+      <div>
+        <h2 style="margin:0">Every player, by club and era</h2>
+        <p class="muted small">Each dot sits in the row of the club where the player spent most seasons, at the middle of their time there. Select a dot to see teammates.</p>
+        <div class="legend">
+          <span><i style="background:var(--path)"></i>Shortest chain</span>
+          <span id="mate-key" hidden><i style="background:var(--mate)"></i><span id="mate-label"></span></span>
+          <span><i style="background:var(--dot)"></i>Everyone else</span>
+          <span>Bigger dot: more teammates</span>
+        </div>
+      </div>
+      <div class="zoom">
+        <button class="btn" id="zin" aria-label="Zoom in">+</button>
+        <button class="btn" id="zout" aria-label="Zoom out">−</button>
+        <button class="btn" id="zreset">Reset</button>
+      </div>
+    </div>
+    <div id="mapbox">
+      <canvas id="map" role="img" aria-label="Map of every Premier League player by club and era. Use the search boxes to explore the same data by keyboard."></canvas>
+      <div id="tip" hidden></div>
+    </div>
+  </section>
+
+  <footer class="muted small">
+    Teammates means registered with the same club in the same Premier League season, including players who never appeared.
+    Mid-season transfer dates are only known from 2024–25 on, and 2026–27 is still in progress.
+    Data: Transfermarkt squad lists via Kaggle, corrected with Wikipedia transfer tables.
+  </footer>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// ---------------------------------------------------------------- data
+const DATA = JSON.parse($("data").textContent);
+const CLUBS = DATA.clubs, SQUADS = DATA.squads;
+const P = DATA.players.map(([id, name]) => ({ id, name, squads: [] }));
+const byId = new Map(P.map((p, i) => [p.id, i]));
+SQUADS.forEach(([, , members], s) => members.forEach(i => P[i].squads.push(s)));
+
+const dayRange = (s, i) => {           // when player i was in squad s (blank = whole season)
+  const [f, t] = DATA.dates[s + ":" + i] || ["", ""], y = SQUADS[s][1];
+  return [f || y + "-07-01", t || (y + 1) + "-07-01"];
+};
+const overlap = (a, b) => a[0] <= b[1] && b[0] <= a[1];
+
+// adj[i]: teammate index -> club-seasons shared. Same rule as build_graph.py.
+const adj = P.map(() => new Map());
+SQUADS.forEach(([, , m], s) => {
+  const r = m.map(i => dayRange(s, i));
+  for (let a = 0; a < m.length; a++) for (let b = a + 1; b < m.length; b++) {
+    if (!overlap(r[a], r[b])) continue;
+    adj[m[a]].set(m[b], (adj[m[a]].get(m[b]) || 0) + 1);
+    adj[m[b]].set(m[a], (adj[m[b]].get(m[a]) || 0) + 1);
+  }
+});
+
+function spans(years) {                // [2003,2004,2008] -> "2003–2005, 2008–2009"
+  years = [...new Set(years)].sort((a, b) => a - b);
+  const out = [];
+  let lo = years[0];
+  years.forEach((y, k) => {
+    if (years[k + 1] !== y + 1) { out.push(lo + "–" + (y + 1)); lo = years[k + 1]; }
+  });
+  return out.join(", ");
+}
+function describe(squads) {            // squad ids -> "Arsenal 2003–2005; Chelsea 2008–2009"
+  const m = new Map();
+  [...squads].sort((a, b) => SQUADS[a][1] - SQUADS[b][1]).forEach(s => {
+    const c = SQUADS[s][0];
+    if (!m.has(c)) m.set(c, []);
+    m.get(c).push(SQUADS[s][1]);
+  });
+  return [...m].map(([c, ys]) => CLUBS[c] + " " + spans(ys)).join("; ");
+}
+const sharedSquads = (i, j) => P[i].squads.filter(s =>
+  P[j].squads.includes(s) && overlap(dayRange(s, i), dayRange(s, j)));
+
+P.forEach((p, i) => {
+  const ys = p.squads.map(s => SQUADS[s][1]);
+  p.first = Math.min(...ys); p.last = Math.max(...ys);
+  p.seasons = new Set(ys).size;
+  p.degree = adj[i].size;
+  const per = new Map();
+  p.squads.forEach(s => { const c = SQUADS[s][0]; per.set(c, [...(per.get(c) || []), SQUADS[s][1]]); });
+  p.clubs = [...per.keys()].sort((a, b) => Math.min(...per.get(a)) - Math.min(...per.get(b)));
+  let main = -1;
+  per.forEach((v, c) => { if (main < 0 || v.length > per.get(main).length) main = c; });
+  p.main = main;
+  p.mid = per.get(main).reduce((a, b) => a + b, 0) / per.get(main).length + 0.5;
+  p.sub = p.first + "–" + (p.last + 1) + ", " + p.clubs.map(c => CLUBS[c]).join(", ");
+});
+
+// ---------------------------------------------------------------- shortest path
+function distances(src) {
+  const d = new Int16Array(P.length).fill(-1);
+  d[src] = 0;
+  let layer = [src];
+  while (layer.length) {
+    const next = [];
+    for (const u of layer) for (const v of adj[u].keys()) if (d[v] < 0) { d[v] = d[u] + 1; next.push(v); }
+    layer = next;
+  }
+  return d;
+}
+// Same method as src/paths.py: among equally short chains, most shared club-seasons wins.
+function findPath(a, b) {
+  if (a === b) return [a];
+  const da = distances(a), db = distances(b), n = da[b];
+  if (n < 0) return null;
+  const layers = Array.from({ length: n + 1 }, () => []);
+  for (let u = 0; u < P.length; u++) if (da[u] >= 0 && da[u] + db[u] === n) layers[da[u]].push(u);
+  const best = new Map([[a, [0, -1]]]);
+  for (let k = 1; k <= n; k++) for (const u of layers[k]) {
+    let top = null;
+    for (const [v, w] of adj[u]) {
+      if (da[v] !== k - 1 || !best.has(v)) continue;
+      const total = best.get(v)[0] + w;
+      if (!top || total > top[0] || (total === top[0] && P[v].id > P[top[1]].id)) top = [total, v];
+    }
+    best.set(u, top);
+  }
+  const path = [b];
+  while (path[path.length - 1] !== a) path.push(best.get(path[path.length - 1])[1]);
+  return path.reverse();
+}
+
+// ---------------------------------------------------------------- search boxes
+const norm = s => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+  .replace(/ø/g, "o").replace(/ß/g, "ss").replace(/æ/g, "ae").replace(/ł/g, "l").replace(/đ/g, "d")
+  .replace(/[-'’.]/g, " ").replace(/\s+/g, " ").trim();
+P.forEach(p => p.key = norm(p.name));
+function search(q) {
+  q = norm(q);
+  if (!q) return [];
+  const hits = [];
+  P.forEach((p, i) => {
+    const rank = p.key === q ? 0 : p.key.startsWith(q) ? 1 : (" " + p.key).includes(" " + q) ? 2 : p.key.includes(q) ? 3 : -1;
+    if (rank >= 0) hits.push([rank, -p.degree, i]);
+  });
+  return hits.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 12).map(h => h[2]);
+}
+function makeCombo(box, label, onPick) {
+  const id = box.id + "-input", listId = box.id + "-list";
+  const lab = el("label", "", label); lab.htmlFor = id;
+  const input = el("input"); input.id = id; input.autocomplete = "off"; input.placeholder = "Player name";
+  input.setAttribute("role", "combobox"); input.setAttribute("aria-controls", listId);
+  input.setAttribute("aria-expanded", "false"); input.setAttribute("aria-autocomplete", "list");
+  const list = el("ul", "options"); list.id = listId; list.hidden = true; list.setAttribute("role", "listbox");
+  box.append(lab, input, list);
+  let hits = [], at = 0, current = "";
+  const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+  const pick = i => { current = P[i].name; input.value = current; close(); onPick(i); };
+  const mark = () => [...list.children].forEach((li, k) => {
+    if (li.className === "none") return;
+    li.setAttribute("aria-selected", k === at);
+    if (k === at) { input.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); }
+  });
+  input.addEventListener("input", () => {
+    hits = search(input.value); at = 0;
+    list.replaceChildren(...hits.map((i, k) => {
+      const li = el("li", "", P[i].name);
+      li.id = listId + k; li.setAttribute("role", "option"); li.append(el("span", "", P[i].sub));
+      li.addEventListener("mousedown", e => { e.preventDefault(); pick(i); });
+      return li;
+    }));
+    if (!hits.length) list.append(el("li", "none", "No player with that name"));
+    const open = input.value.trim() !== "";
+    list.hidden = !open; input.setAttribute("aria-expanded", open);
+    mark();
+  });
+  input.addEventListener("keydown", e => {
+    if (list.hidden || !hits.length) return;
+    if (e.key === "ArrowDown") at = (at + 1) % hits.length;
+    else if (e.key === "ArrowUp") at = (at + hits.length - 1) % hits.length;
+    else if (e.key === "Enter") { e.preventDefault(); pick(hits[at]); return; }
+    else if (e.key === "Escape") { close(); return; }
+    else return;
+    e.preventDefault(); mark();
+  });
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("blur", () => { close(); input.value = current; });
+  return { set: i => { current = P[i].name; input.value = current; } };
+}
+
+// ---------------------------------------------------------------- state
+const state = { from: 0, to: 0, path: [], picked: -1 };
+const comboFrom = makeCombo($("combo-from"), "From", i => setPair(i, state.to));
+const comboTo = makeCombo($("combo-to"), "To", i => setPair(state.from, i));
+$("swap").onclick = () => setPair(state.to, state.from);
+$("random").onclick = () => {          // players with 3+ seasons, so names are recognisable
+  const pool = d3.range(P.length).filter(i => P[i].seasons >= 3);
+  const a = pool[Math.floor(Math.random() * pool.length)];
+  let b = a;
+  while (b === a) b = pool[Math.floor(Math.random() * pool.length)];
+  setPair(a, b);
+};
+
+function nameButton(i) {
+  const b = el("button", "link", P[i].name);
+  b.onclick = () => select(i);
+  return b;
+}
+function setPair(a, b) {
+  state.from = a; state.to = b;
+  comboFrom.set(a); comboTo.set(b);
+  state.path = findPath(a, b) || [];
+  const n = state.path.length - 1;
+  $("result").textContent = n < 0 ? "No chain of teammates connects these players"
+    : n === 0 ? "Pick two different players"
+    : n === 1 ? P[a].name + " and " + P[b].name + " were teammates"
+    : P[a].name + " and " + P[b].name + " are " + n + " steps apart";
+  $("chain").replaceChildren(...state.path.map((i, k) => {
+    const li = el("li"), who = el("div", "who");
+    who.append(nameButton(i)); li.append(who);
+    if (k < n) li.append(el("div", "how", "Teammates at " + describe(sharedSquads(i, state.path[k + 1]))));
+    return li;
+  }));
+  try { history.replaceState(null, "", "#" + P[a].id + "-" + P[b].id); } catch (e) { /* some viewers block this */ }
+  select(-1);
+}
+
+function rankTable(heads, rows) {
+  const t = el("table", "rank"), hr = el("tr");
+  heads.forEach((h, k) => { const th = el("th", k === heads.length - 1 ? "num" : "", h); th.scope = "col"; hr.append(th); });
+  t.append(hr);
+  rows.forEach(([i, ...cells]) => {
+    const tr = el("tr"), td = el("td");
+    td.append(nameButton(i)); tr.append(td);
+    cells.forEach((c, k) => tr.append(el("td", k === cells.length - 1 ? "num" : "muted", c)));
+    t.append(tr);
+  });
+  return t;
+}
+function select(i) {
+  state.picked = i;
+  const box = $("panel");
+  if (i < 0) {
+    const top = d3.range(P.length).sort((x, y) => P[y].degree - P[x].degree || P[y].id - P[x].id).slice(0, 8);
+    box.replaceChildren(el("h2", "", "Most connected players"),
+      rankTable(["Player", "Teammates"], top.map(p => [p, P[p].degree.toLocaleString()])));
+    const look = el("div", "combo"); look.id = "combo-look"; look.style.marginTop = "14px";
+    box.append(look);
+    makeCombo(look, "Look up a player", select);
+  } else {
+    const p = P[i];
+    const mates = [...adj[i]].sort((x, y) => y[1] - x[1] || P[y[0]].degree - P[x[0]].degree).slice(0, 6);
+    const acts = el("div", "actions");
+    [["Set as From", () => setPair(i, state.to)], ["Set as To", () => setPair(state.from, i)], ["Clear", () => select(-1)]]
+      .forEach(([t, f]) => { const b = el("button", "btn", t); b.onclick = f; acts.append(b); });
+    box.replaceChildren(el("h2", "", p.name),
+      el("p", "", p.degree.toLocaleString() + " teammates in " + p.seasons + (p.seasons === 1 ? " season" : " seasons")),
+      el("p", "muted small", describe(p.squads)), acts,
+      rankTable(["Longest-serving teammates", "Club", "Seasons"], mates.map(([m, w]) =>
+        [m, [...new Set(sharedSquads(i, m).map(s => CLUBS[SQUADS[s][0]]))].join(", "), w])));
+  }
+  $("mate-key").hidden = i < 0;
+  if (i >= 0) $("mate-label").textContent = "Teammates of " + P[i].name;
+  draw();
+}
+
+// ---------------------------------------------------------------- map
+const canvas = $("map"), ctx = canvas.getContext("2d"), TOP = 24;
+const Y0 = d3.min(P, p => p.first), Y1 = d3.max(P, p => p.last) + 1;
+let W = 0, H = 0, G = 110, rows = [], tree = null, T = null, xScale = null;
+
+const clubSeasons = new Map();
+SQUADS.forEach(([c]) => clubSeasons.set(c, (clubSeasons.get(c) || 0) + 1));
+const rowOrder = [...clubSeasons.keys()].sort((a, b) => clubSeasons.get(b) - clubSeasons.get(a) || d3.ascending(CLUBS[a], CLUBS[b]));
+
+function layout() {
+  W = $("mapbox").clientWidth; G = W < 600 ? 92 : 110;
+  xScale = d3.scaleLinear([Y0, Y1], [G + 8, W - 10]);
+  const STEP = 5;
+  let y = TOP + 6;
+  rows = rowOrder.map(c => {
+    const members = P.filter(p => p.main === c).sort((a, b) => a.mid - b.mid);
+    const stack = new Map();             // pixel column -> dots so far
+    members.forEach(p => {
+      const col = Math.round(xScale(p.mid) / STEP);
+      // nearest column (within 1 to the side) with the fewest dots, so piles stay low
+      const c2 = [col, col - 1, col + 1].reduce((m, k) => (stack.get(k) || 0) < (stack.get(m) || 0) ? k : m, col);
+      const k = stack.get(c2) || 0;
+      stack.set(c2, k + 1);
+      p.bx = c2 * STEP; p.k = k;
+    });
+    const tall = Math.max(1, d3.max([...stack.values()]) || 1), h = Math.max(15, tall * STEP + 5), mid = y + h / 2;
+    members.forEach(p => { p.by = mid + (p.k % 2 ? -1 : 1) * Math.ceil(p.k / 2) * STEP; });
+    const row = { name: CLUBS[c], mid, bottom: y + h };
+    y += h;
+    return row;
+  });
+  H = Math.ceil(y + TOP);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  tree = d3.quadtree(P, p => p.bx, p => p.by);
+  zoom.extent([[0, 0], [W, H]]).translateExtent([[0, 0], [W, H]]);
+  T = d3.zoomIdentity;
+  d3.select(canvas).call(zoom.transform, T);
+}
+
+// Plain scrolling still scrolls the page: the wheel only zooms with Ctrl/Cmd held.
+const zoom = d3.zoom().scaleExtent([1, 8])
+  .filter(e => e.type === "wheel" ? e.ctrlKey || e.metaKey
+    : e.type.startsWith("touch") ? e.touches.length > 1 || T.k > 1 : !e.button)
+  .on("zoom", e => {
+    T = e.transform;
+    canvas.style.touchAction = T.k > 1 ? "none" : "pan-y";
+    $("tip").hidden = true;
+    draw();
+  });
+d3.select(canvas).call(zoom).on("dblclick.zoom", null);
+$("zin").onclick = () => zoom.scaleBy(d3.select(canvas), 1.6);
+$("zout").onclick = () => zoom.scaleBy(d3.select(canvas), 1 / 1.6);
+$("zreset").onclick = () => zoom.transform(d3.select(canvas), d3.zoomIdentity);
+
+function draw() {
+  if (!T) return;
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const sx = p => T.applyX(p.bx), sy = p => T.applyY(p.by), grow = Math.sqrt(T.k);
+  const radius = p => (1.3 + 1.7 * Math.sqrt(Math.min(p.degree, 450) / 450)) * grow;
+  const dot = (p, color, r) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(sx(p), sy(p), r, 0, 2 * Math.PI); ctx.fill(); };
+  ctx.fillStyle = v("--surface"); ctx.fillRect(0, 0, W, H);
+
+  const years = d3.range(1995, Y1, W < 600 ? 10 : 5);
+  ctx.lineWidth = 1; ctx.strokeStyle = v("--grid"); ctx.beginPath();
+  years.forEach(y => { const x = Math.round(T.applyX(xScale(y))) + .5; ctx.moveTo(x, TOP); ctx.lineTo(x, H - TOP); });
+  rows.forEach(r => { const y = Math.round(T.applyY(r.bottom)) + .5; ctx.moveTo(0, y); ctx.lineTo(W, y); });
+  ctx.stroke();
+
+  const picked = P[state.picked], dim = v("--dot");
+  P.forEach(p => dot(p, dim, radius(p)));
+  if (picked) {
+    const c = v("--mate");
+    for (const j of adj[state.picked].keys()) dot(P[j], c, radius(P[j]) + .4);
+  }
+
+  const chain = state.path.map(i => P[i]);
+  ctx.strokeStyle = v("--path"); ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.beginPath();
+  chain.forEach((p, k) => k ? ctx.lineTo(sx(p), sy(p)) : ctx.moveTo(sx(p), sy(p)));
+  ctx.stroke();
+  const ringed = (p, color) => { dot(p, v("--surface"), 8); dot(p, color, 6); };
+  chain.forEach(p => ringed(p, v("--path")));
+  if (picked) ringed(picked, chain.includes(picked) ? v("--path") : v("--mate"));
+
+  // Names for the chain and the selected player, nudged apart when they'd collide.
+  ctx.font = "600 13px system-ui, 'Segoe UI', sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  const placed = [];
+  [...new Set([...chain, ...(picked ? [picked] : [])])].forEach(p => {
+    const w = ctx.measureText(p.name).width, x0 = sx(p), y0 = sy(p);
+    const tries = [[12, 0], [-12 - w, 0], [12, 18], [-12 - w, 18], [12, -18], [-12 - w, -18], [12, 36], [-12 - w, 36]]
+      .map(([dx, dy]) => ({ x: x0 + dx, y: y0 + dy, w }))
+      .filter(b => b.x > G + 2 && b.x + w < W - 2);
+    const b = tries.find(b => placed.every(q => b.x > q.x + q.w + 6 || q.x > b.x + b.w + 6 || Math.abs(b.y - q.y) > 16)
+      && chain.every(q => q === p || Math.abs(sy(q) - b.y) > 12 || sx(q) < b.x - 8 || sx(q) > b.x + w + 8)) || tries[0];
+    if (!b) return;
+    placed.push(b);
+    ctx.globalAlpha = .9; ctx.fillStyle = v("--surface"); ctx.fillRect(b.x - 4, b.y - 9, w + 8, 18); ctx.globalAlpha = 1;
+    ctx.fillStyle = v("--ink"); ctx.fillText(p.name, b.x, b.y);
+  });
+
+  // Club names and years stay put while zooming.
+  ctx.fillStyle = v("--surface"); ctx.fillRect(0, 0, G, H); ctx.fillRect(0, 0, W, TOP); ctx.fillRect(0, H - TOP, W, TOP);
+  ctx.font = "12px system-ui, 'Segoe UI', sans-serif"; ctx.fillStyle = v("--ink-2"); ctx.textAlign = "right";
+  rows.forEach(r => { const y = T.applyY(r.mid); if (y > TOP + 4 && y < H - TOP - 4) ctx.fillText(r.name, G - 8, y); });
+  ctx.textAlign = "center";
+  years.forEach(y => { const x = T.applyX(xScale(y)); if (x > G + 12 && x < W - 12) { ctx.fillText(y, x, 11); ctx.fillText(y, x, H - 11); } });
+}
+
+function nearest(e) {
+  const [mx, my] = d3.pointer(e, canvas);
+  if (mx < G || my < TOP) return null;
+  const [x, y] = T.invert([mx, my]);
+  return tree.find(x, y, 12 / T.k) || null;
+}
+canvas.addEventListener("pointermove", e => {
+  const p = nearest(e), tip = $("tip");
+  canvas.style.cursor = p ? "pointer" : "default";
+  if (!p || e.pointerType === "touch") { tip.hidden = true; return; }
+  tip.replaceChildren(el("b", "", p.name), el("span", "", p.degree + " teammates"), el("br"), el("span", "muted", p.sub));
+  tip.hidden = false;
+  const [mx, my] = d3.pointer(e, canvas);
+  tip.style.left = Math.max(0, Math.min(mx + 14, W - tip.offsetWidth)) + "px";
+  tip.style.top = Math.max(0, my + 16 + tip.offsetHeight > H ? my - tip.offsetHeight - 10 : my + 16) + "px";
+});
+canvas.addEventListener("pointerleave", () => $("tip").hidden = true);
+canvas.addEventListener("click", e => { if (!e.defaultPrevented) { const p = nearest(e); select(p ? byId.get(p.id) : -1); } });
+
+// ---------------------------------------------------------------- start
+const links = d3.sum(adj, m => m.size) / 2;
+$("intro").textContent = "Find the shortest chain of teammates between any two of " + P.length.toLocaleString()
+  + " players, from 1992 to now. " + links.toLocaleString() + " pairs have shared a squad.";
+layout();
+const hash = location.hash.match(/^#(\d+)-(\d+)$/);
+const fromHash = hash && byId.has(+hash[1]) && byId.has(+hash[2]) ? [+hash[1], +hash[2]] : null;
+const shearer = P.findIndex(p => p.name === "Alan Shearer"), haaland = P.findIndex(p => p.name === "Erling Haaland");
+if (fromHash) setPair(byId.get(fromHash[0]), byId.get(fromHash[1]));
+else setPair(shearer < 0 ? 0 : shearer, haaland < 0 ? 1 : haaland);
+
+let lastW = W;
+new ResizeObserver(() => { const w = $("mapbox").clientWidth; if (w && w !== lastW) { lastW = w; layout(); draw(); } }).observe($("mapbox"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+</script>
+</body>
+</html>

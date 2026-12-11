@@ -25,6 +25,11 @@ Run `python src/build_dataset.py` from the project root → `player_club_season.
 - `src/paths.py` — `python src/paths.py "Alan Shearer" "Erling Haaland"`. Shortest
   path; ties broken by most shared club-seasons. Name lookup ignores accents/case and
   lists candidates when ambiguous (pass a player_id to pick one).
+- `src/build_site.py` + `web/template.html` — `python src/build_site.py` →
+  `data/epl_connections.html`, the interactive D3 page. Edit the template, not the output.
+  Its path finder and overlap rule mirror `paths.py`/`build_graph.py`; keep them in sync.
+- `src/viz_pyvis.py` — `python src/viz_pyvis.py "James Milner"` → quick pyvis network of
+  one player's closest teammates.
 - `src/fbref_scrape.py` — original FBref scraper. Unused: FBref returned 403 on the
   first request (Dec 2026). Kept for reference.
 - `docs/data-feasibility.md` — data source research and design decisions. Read it
@@ -50,7 +55,7 @@ include unused players), not "played together".
 2. ~~`src/build_graph.py`~~ (done).
 3. ~~Shortest path with name lookup~~ (done, `src/paths.py`).
 4. ~~Centrality stats~~ (done, `src/centrality.py` → `data/centrality.csv`, ~5 min).
-5. Interactive viz: pyvis first, then D3/sigma.js page.
+5. ~~Interactive viz~~ (done, pyvis + D3 page).
 
 ## Setup
 python -m venv .venv && source .venv/bin/activate   (Windows: .venv\Scripts\activate)
