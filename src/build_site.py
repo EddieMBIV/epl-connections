@@ -18,6 +18,7 @@ from build_graph import INPUT, OUT_DIR
 
 TEMPLATE = Path("web/template.html")
 OUTPUT = OUT_DIR / "epl_connections.html"
+STATS = OUT_DIR / "stats.json"  # from stats.py; without it the Statistics tab is hidden
 LOGO_DIR = Path("raw/logos")  # from fetch_logos.py; the page works without it
 
 SHORT_NAMES = {
@@ -84,6 +85,8 @@ def site_data() -> dict:
     return {
         "players": [[int(pid), name] for pid, name in names.items()],
         "clubs": clubs.tolist(),
+        "clubIds": [int(c) for c in clubs.index],
+        "stats": json.loads(STATS.read_text(encoding="utf-8")) if STATS.exists() else None,
         "colors": [COLORS.get(c, "#999999") for c in clubs],
         "logos": [logo(cid) for cid in clubs.index],
         "squads": squads,   # [club, season start year, [player indexes]]
