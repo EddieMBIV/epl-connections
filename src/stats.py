@@ -9,6 +9,8 @@ That takes seconds with numpy, against minutes for one search per player.
 """
 
 import json
+from collections import Counter
+from itertools import combinations
 
 import networkx as nx
 import numpy as np
@@ -59,10 +61,13 @@ def build_stats() -> dict:
     n_clubs = df.groupby("player_id")["club_id"].nunique()
     order = pd.DataFrame({"clubs": n_clubs, "degree": degree}).sort_values(["clubs", "degree"], ascending=False)
 
-    # Players each pair of clubs has in common.
-    pc = df[["player_id", "club_id"]].drop_duplicates()
-    both = pc.merge(pc, on="player_id")
-    both = both[both.club_id_x < both.club_id_y].groupby(["club_id_x", "club_id_y"]).size().nlargest(TOP)
+    # Players that each pair, and each trio, of clubs has in common.
+    careers = [sorted(map(int, c)) for c in df.groupby("player_id")["club_id"].unique()]
+
+    def shared_players(k: int) -> list:
+        found = Counter(combo for c in careers for combo in combinations(c, k))
+        top = sorted(found.items(), key=lambda x: (-x[1], x[0]))[:TOP]
+        return [[list(combo), n] for combo, n in top]
 
     clubs = []
     for cid, g in df.groupby("club_id"):
@@ -94,7 +99,7 @@ def build_stats() -> dict:
         "most_connected": [int(p) for p in degree.sort_index(ascending=False).sort_values(ascending=False, kind="stable").head(TOP).index],
         "most_clubs": [[int(p), int(n_clubs[p])] for p in order.head(TOP).index],
         "longest_pairs": [[int(a), int(b), int(w)] for a, b, w in strongest],
-        "club_pairs": [[int(a), int(b), int(n)] for (a, b), n in both.items()],
+        "club_groups": {k: shared_players(k) for k in (2, 3)},
         "clubs": clubs,
     }
 

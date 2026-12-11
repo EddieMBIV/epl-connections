@@ -1,7 +1,7 @@
 """
 fetch_logos.py: download each club's crest from its Wikipedia article.
 
-    python src/fetch_logos.py      -> raw/logos/<club_id>.png  (skipped if present)
+    python src/fetch_logos.py      -> raw/logos/<club_id>.png and premier_league.png  (skipped if present)
 
 Crests are trademarks, and most are on Wikipedia under fair use, not a free
 license. They stay in git-ignored folders: check before publishing a page with them.
@@ -38,6 +38,9 @@ if __name__ == "__main__":
     clubs = pd.read_csv(INPUT).drop_duplicates("club_id").set_index("club_id")["club"]
     LOGO_DIR.mkdir(parents=True, exist_ok=True)
     todo = {cid: article(c) for cid, c in clubs.items() if not (LOGO_DIR / f"{cid}.png").exists()}
+
+    if not (LOGO_DIR / "premier_league.png").exists():
+        todo["premier_league"] = "Premier League"
 
     titles, urls = sorted(set(todo.values())), {}
     for i in range(0, len(titles), 50):

@@ -58,7 +58,7 @@ def short_club(name: str) -> str:
     return SHORT_NAMES.get(name) or name.removeprefix("AFC ").removesuffix(" AFC").removesuffix(" FC")
 
 
-def logo(club_id: int) -> str:
+def logo(club_id) -> str:
     """The club's crest as an inline image, or "" if it hasn't been downloaded."""
     path = LOGO_DIR / f"{club_id}.png"
     if not path.exists():
@@ -89,6 +89,7 @@ def site_data() -> dict:
         "stats": json.loads(STATS.read_text(encoding="utf-8")) if STATS.exists() else None,
         "colors": [COLORS.get(c, "#999999") for c in clubs],
         "logos": [logo(cid) for cid in clubs.index],
+        "plLogo": logo("premier_league"),
         "squads": squads,   # [club, season start year, [player indexes]]
         "dates": dates,     # "squad:player" -> [arrived, left], mid-season moves only
     }
