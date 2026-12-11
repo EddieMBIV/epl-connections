@@ -27,6 +27,7 @@ Run `python src/build_dataset.py` from the project root → `player_club_season.
   lists candidates when ambiguous (pass a player_id to pick one).
 - `src/build_site.py` + `web/template.html` — `python src/build_site.py` →
   `data/epl_connections.html`, the interactive D3 page. Edit the template, not the output.
+  `--no-logos` → `data/epl_connections_public.html`, the version to publish.
   Its path finder and overlap rule mirror `paths.py`/`build_graph.py`; keep them in sync.
 - `src/stats.py` — summary statistics → `data/stats.json` for the page's Statistics tab.
   Run after build_graph.py and before build_site.py.

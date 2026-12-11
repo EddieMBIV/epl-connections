@@ -1,13 +1,16 @@
 """
 build_site.py: build the interactive D3 page from web/template.html.
 
-    python src/build_site.py      -> data/epl_connections.html  (open in a browser)
+    python src/build_site.py             -> data/epl_connections.html  (open in a browser)
+    python src/build_site.py --no-logos  -> data/epl_connections_public.html, without the
+                                            trademarked crests, for publishing
 
 The page gets club-season squad lists (~25k memberships) rather than the ~259k
 teammate links. The browser works the links out from the squads with the same
 overlap rule as build_graph.py, which keeps the file small.
 """
 
+import argparse
 import base64
 import json
 from pathlib import Path
@@ -18,6 +21,7 @@ from build_graph import INPUT, OUT_DIR
 
 TEMPLATE = Path("web/template.html")
 OUTPUT = OUT_DIR / "epl_connections.html"
+PUBLIC_OUTPUT = OUT_DIR / "epl_connections_public.html"  # --no-logos
 STATS = OUT_DIR / "stats.json"  # from stats.py; without it the Statistics tab is hidden
 LOGO_DIR = Path("raw/logos")  # from fetch_logos.py; the page works without it
 
@@ -66,7 +70,7 @@ def logo(club_id) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-def site_data() -> dict:
+def site_data(logos: bool = True) -> dict:
     df = pd.read_csv(INPUT).drop_duplicates(["player_id", "club_id", "season_start"])
     names = df.sort_values("season_start").groupby("player_id")["player"].last()
     index = {pid: i for i, pid in enumerate(names.index)}
@@ -88,18 +92,22 @@ def site_data() -> dict:
         "clubIds": [int(c) for c in clubs.index],
         "stats": json.loads(STATS.read_text(encoding="utf-8")) if STATS.exists() else None,
         "colors": [COLORS.get(c, "#999999") for c in clubs],
-        "logos": [logo(cid) for cid in clubs.index],
-        "plLogo": logo("premier_league"),
+        "logos": [logo(cid) if logos else "" for cid in clubs.index],
+        "plLogo": logo("premier_league") if logos else "",
         "squads": squads,   # [club, season start year, [player indexes]]
         "dates": dates,     # "squad:player" -> [arrived, left], mid-season moves only
     }
 
 
 if __name__ == "__main__":
-    data = site_data()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-logos", action="store_true", help="leave out club and league logos")
+    args = parser.parse_args()
+    output = PUBLIC_OUTPUT if args.no_logos else OUTPUT
+    data = site_data(logos=not args.no_logos)
     # "<" is escaped so no name could close the <script> tag early.
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     html = TEMPLATE.read_text(encoding="utf-8").replace("__DATA__", blob)
     OUT_DIR.mkdir(exist_ok=True)
-    OUTPUT.write_text(html, encoding="utf-8")
-    print(f"Saved {OUTPUT} ({OUTPUT.stat().st_size / 1e6:.1f} MB, {len(data['players']):,} players)")
+    output.write_text(html, encoding="utf-8")
+    print(f"Saved {output} ({output.stat().st_size / 1e6:.1f} MB, {len(data['players']):,} players)")
