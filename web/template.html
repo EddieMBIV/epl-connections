@@ -78,6 +78,17 @@ summary { cursor: pointer; color: var(--ink-2); }
 .chain .who { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .chain .who::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--path); }
 .chain .how { margin-left: 5px; padding: 6px 0 6px 15px; border-left: 2px solid var(--path); color: var(--ink-2); font-size: 14px; }
+#pmaker { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--axis); border-radius: 8px; }
+#pmaker .controls { margin: 0 0 10px; }
+#pchains { display: flex; flex-wrap: wrap; gap: 20px 40px; }
+#pchains > div { flex: 1 1 280px; min-width: 0; }
+#pchains h3 { font-size: 14px; font-weight: 600; color: var(--ink-2); margin: 0 0 8px; }
+#pcontrols { margin: 14px 0 0; }
+#pmsg { min-height: 24px; margin: 8px 0 14px; }
+#pmsg.good { font-size: 17px; font-weight: 600; }
+.chain .who small { font-weight: 400; color: var(--ink-2); }
+.chain .todo::before { box-sizing: border-box; background: none; border: 2px solid var(--path); }
+.chain .how.gap { border-left-style: dashed; }
 .link { border: 0; padding: 0; background: none; text-align: left; cursor: pointer; font-weight: inherit; }
 .link:hover { text-decoration: underline; }
 .rank { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -112,6 +123,7 @@ footer { margin-top: 18px; max-width: 75ch; }
     <button class="btn" id="tab-map" aria-pressed="true">Player map</button>
     <button class="btn" id="tab-net" aria-pressed="false">Club network</button>
     <button class="btn" id="tab-stats" aria-pressed="false">Statistics</button>
+    <button class="btn" id="tab-play" aria-pressed="false">Play</button>
   </div>
 
   <div id="finder">
@@ -190,6 +202,44 @@ footer { margin-top: 18px; max-width: 75ch; }
     <div id="mapbox">
       <canvas id="map" role="img" aria-label="Map of every Premier League player by club and era. Use the search boxes to explore the same data by keyboard."></canvas>
       <div id="tip" class="tip" hidden></div>
+    </div>
+  </section>
+
+  <section class="card" id="view-play" hidden>
+    <div class="maphead">
+      <div class="tabs mini" id="levels" role="group" aria-label="Difficulty" style="margin:0"></div>
+      <div class="actions" style="margin:0">
+        <button class="btn" id="pnew"><span aria-hidden="true">🎲</span> New game</button>
+        <button class="btn" id="pmake" aria-expanded="false" aria-controls="pmaker">Make your own</button>
+        <button class="btn" id="pshare">Copy challenge link</button>
+      </div>
+    </div>
+    <div id="pmaker" hidden>
+      <h2>Make your own challenge</h2>
+      <div class="controls">
+        <div class="combo" id="combo-mfrom"></div>
+        <div class="combo" id="combo-mto"></div>
+        <button class="btn" id="mplay">Play it</button>
+        <button class="btn" id="mcopy">Copy link for a friend</button>
+      </div>
+      <p class="muted" id="mmsg" role="status"></p>
+    </div>
+    <h2 id="ptitle"></h2>
+    <p class="muted" id="prules"></p>
+    <div class="controls" id="pcontrols">
+      <div class="combo" id="combo-play"></div>
+      <button class="btn" id="pundo">Undo</button>
+      <button class="btn" id="phint">Hint</button>
+      <button class="btn" id="pgive">Give up</button>
+    </div>
+    <p id="pmsg" role="status"></p>
+    <div class="actions" id="pdone" hidden>
+      <button class="btn" id="pagain">Play again</button>
+      <button class="btn" id="pmap">See it on the map</button>
+    </div>
+    <div id="pchains">
+      <div><h3 id="pyours">Your chain</h3><ol class="chain" id="pchain"></ol></div>
+      <div id="pbest"><h3 id="pbestname"></h3><ol class="chain" id="pbestchain"></ol></div>
     </div>
   </section>
 
@@ -355,7 +405,7 @@ function search(q) {
   });
   return hits.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 12).map(h => h[2]);
 }
-function makeCombo(box, label, onPick) {
+function makeCombo(box, label, onPick, about = i => P[i].sub) {   // about: the small print under a name
   const id = box.id + "-input", listId = box.id + "-list";
   const lab = el("label", "", label); lab.htmlFor = id;
   const input = el("input"); input.id = id; input.autocomplete = "off"; input.placeholder = "Player name";
@@ -375,7 +425,7 @@ function makeCombo(box, label, onPick) {
     hits = search(input.value); at = 0;
     list.replaceChildren(...hits.map((i, k) => {
       const li = el("li", "", P[i].name);
-      li.id = listId + k; li.setAttribute("role", "option"); li.append(el("span", "", P[i].sub));
+      li.id = listId + k; li.setAttribute("role", "option"); li.append(el("span", "", about(i, hits)));
       li.addEventListener("mousedown", e => { e.preventDefault(); pick(i); });
       return li;
     }));
@@ -395,7 +445,7 @@ function makeCombo(box, label, onPick) {
   });
   input.addEventListener("focus", () => input.select());
   input.addEventListener("blur", () => { close(); input.value = current; });
-  return { set: i => { current = i < 0 ? "" : P[i].name; input.value = current; } };
+  return { label: text => { lab.textContent = text; }, set: i => { current = i < 0 ? "" : P[i].name; input.value = current; } };
 }
 
 // ---------------------------------------------------------------- state
@@ -1161,18 +1211,155 @@ const stats = (() => {
   new ResizeObserver(() => { const w = box.clientWidth; if (w && width && w !== width) render(); }).observe(box);
   return { show(on) { if (on && box.clientWidth !== width) render(); } };
 })();
+// ---------------------------------------------------------------- game
+// Name a teammate of the last player in the chain until one is a teammate of the target.
+const play = (() => {
+  // A long career stands in for "well known".
+  const LEVELS = [["Easy", 12, 2, 2], ["Medium", 8, 3, 3], ["Hard", 3, 3, 9]];   // name, seasons, steps from, to
+  let level = 0, from = -1, to = -1, best = 0, chain = [], misses = 0, hints = 0, hinted = -1, over = false, won = false;
+  const last = () => chain[chain.length - 1], any = a => a[Math.floor(Math.random() * a.length)];
+  const count = (n, one, many) => n + " " + (n === 1 ? one : many);
+  // Suggestions show years only, so they don't give away clubs, unless names clash.
+  const combo = makeCombo($("combo-play"), "", guess, (i, hits) =>
+    hits.some(j => j !== i && P[j].key === P[i].key) ? P[i].sub : P[i].first + "–" + (P[i].last + 1));
+
+  function setHash(text) { try { history.replaceState(null, "", location.pathname + location.search + text); } catch (e) { /* some viewers block this */ } }
+  function say(text, good) { $("pmsg").textContent = text; $("pmsg").className = good ? "good" : ""; }
+
+  function begin(a, b) {
+    from = a; to = b; chain = [a]; misses = hints = 0; hinted = -1; over = won = false;
+    best = findPath(a, b).length - 1;
+    setHash("#play-" + P[a].id + "-" + P[b].id);
+    say(""); combo.set(-1); show();
+  }
+  function fresh() {
+    const [, seasons, lo, hi] = LEVELS[level], pool = d3.range(P.length).filter(i => P[i].seasons >= seasons);
+    for (;;) {
+      const a = any(pool), d = distances(a), ends = pool.filter(i => d[i] >= lo && d[i] <= hi);
+      if (ends.length) return begin(a, any(ends));
+    }
+  }
+  // Start from a challenge link; false if those two players don't make a game.
+  function challenge(a, b) {
+    const route = findPath(a, b);
+    if (!route || route.length < 3) return false;
+    level = -1; begin(a, b);
+    return true;
+  }
+  function guess(i) {
+    combo.set(-1);
+    if (over) return;
+    const end = last();
+    if (chain.includes(i)) say(P[i].name + " is already in your chain.");
+    else if (!adj[end].has(i)) { misses++; say("Not a match. " + P[i].name + " and " + P[end].name + " were never teammates."); }
+    else {
+      chain.push(i); hinted = -1;
+      if (adj[i].has(to)) { chain.push(to); over = won = true; finish(); }
+      else say("Yes! Now find a teammate of " + P[i].name + ".");
+    }
+    show();
+  }
+  function finish() {
+    const n = chain.length - 1;
+    const extra = [misses && count(misses, "wrong guess", "wrong guesses"), hints && count(hints, "hint", "hints")].filter(Boolean).join(" and ");
+    say("You did it in " + n + " steps" + (n === best ? ", the shortest possible!" : ". The shortest is " + best + ".") + (extra ? " You had " + extra + "." : ""), true);
+  }
+  function hint() {                     // first the club, then the player's initials
+    const next = findPath(last(), to)[1];
+    if (chain.includes(next)) { hints++; say("You went past a shorter way. Undo to get back to " + P[next].name + "."); return; }
+    const where = describe(sharedSquads(last(), next));
+    if (hinted !== next) { hints++; hinted = next; say("Hint: try someone who was with " + P[last()].name + " at " + where + "."); }
+    else say("Hint: try " + P[next].name.split(/\s+/).map(w => w[0].toUpperCase() + ".").join(" ") + ", at " + where + ".");
+  }
+  function show() {
+    $("ptitle").textContent = "Connect " + P[from].name + " to " + P[to].name;
+    $("prules").textContent = "Name a teammate of " + P[from].name + ", then a teammate of theirs, until you reach "
+      + P[to].name + ". It can be done in " + best + " steps.";
+    [...$("levels").children].forEach((b, k) => b.setAttribute("aria-pressed", k === level));
+    combo.label("Name a teammate of " + P[last()].name);
+    $("pcontrols").hidden = over; $("pdone").hidden = !over;
+    $("pundo").disabled = chain.length < 2;
+    draw($("pchain"), over ? chain : [...chain, to], !over);
+    // Once it's over, the shortest chain goes beside theirs (or alone, after giving up).
+    const route = over ? findPath(from, to) : [], same = won && route.join() === chain.join();
+    $("pchain").parentElement.hidden = over && !won;
+    $("pyours").hidden = !won;
+    $("pyours").textContent = same ? "Your chain, the shortest there is" : "Your chain";
+    $("pbest").hidden = !over || same;
+    $("pbestname").textContent = won && chain.length === route.length ? "Another chain just as short" : "The shortest chain (" + best + " steps)";
+    draw($("pbestchain"), route, false);
+  }
+  function draw(list, rows, open) {     // open: the last link is still to be found
+    list.replaceChildren(...rows.map((i, k) => {
+      const li = el("li"), end = k === rows.length - 1, who = el("div", open && end ? "who todo" : "who"), txt = el("div", "", P[i].name);
+      if (k === 0 || end) txt.append(el("br"), el("small", "small", P[i].sub));
+      who.append(txt); li.append(who);
+      if (!end) {
+        const gap = open && k === rows.length - 2;
+        li.append(el("div", gap ? "how gap" : "how", gap ? "Who comes next?" : "Teammates at " + describe(sharedSquads(i, rows[k + 1]))));
+      }
+      return li;
+    }));
+  }
+
+  // ---- make your own
+  const mine = [-1, -1];
+  function make(k, i) {
+    mine[k] = i; pickers[k].set(i);
+    const [a, b] = mine, ready = a >= 0 && b >= 0, route = ready && a !== b ? findPath(a, b) : null;
+    const ok = !!route && route.length > 2;
+    $("mplay").disabled = $("mcopy").disabled = !ok;
+    $("mmsg").textContent = !ready ? "Pick two players for someone to connect."
+      : a === b ? "Pick two different players."
+      : !route ? "No chain of teammates connects these players."
+      : !ok ? P[a].name + " and " + P[b].name + " were teammates, so there's nothing to solve. Pick another player."
+      : "This one can be done in " + (route.length - 1) + " steps.";
+  }
+  const pickers = [["combo-mfrom", "From"], ["combo-mto", "To"]].map(([id, label], k) => makeCombo($(id), label, i => make(k, i)));
+  make(0, -1);
+  function maker(open) { $("pmaker").hidden = !open; $("pmake").setAttribute("aria-expanded", open); }
+  $("pmake").onclick = () => maker($("pmaker").hidden);
+  $("mplay").onclick = () => { if (challenge(...mine)) maker(false); };
+  $("mcopy").onclick = () => copyLink($("mcopy"), ...mine);
+
+  function copyLink(b, i, j) {
+    const url = location.href.split("#")[0] + "#play-" + P[i].id + "-" + P[j].id, label = b.dataset.label || (b.dataset.label = b.textContent);
+    const ask = () => prompt("Copy this link:", url);
+    try { navigator.clipboard.writeText(url).then(() => { b.textContent = "Copied!"; setTimeout(() => { b.textContent = label; }, 2000); }, ask); }
+    catch (e) { ask(); }
+  }
+
+  LEVELS.forEach(([name], k) => { const b = el("button", "btn", name); b.onclick = () => { level = k; fresh(); }; $("levels").append(b); });
+  $("pnew").onclick = $("pagain").onclick = () => { if (level < 0) level = 0; fresh(); };
+  $("pundo").onclick = () => { chain.pop(); hinted = -1; say(""); show(); };
+  $("phint").onclick = hint;
+  $("pgive").onclick = () => { over = true; say("Better luck next time. Here's how it's done:", true); show(); };
+  $("pmap").onclick = () => { setPair(from, to); view("map"); window.scrollTo(0, 0); };
+  $("pshare").onclick = () => copyLink($("pshare"), from, to);
+  return {
+    challenge,
+    show(on) {                          // the address bar follows the tab
+      if (!on) setHash(state.from >= 0 && state.to >= 0 ? "#" + P[state.from].id + "-" + P[state.to].id : "");
+      else if (from < 0) fresh();
+      else setHash("#play-" + P[from].id + "-" + P[to].id);
+    },
+  };
+})();
+
 function view(name) {
-  for (const n of ["map", "net", "stats"]) {
+  for (const n of ["map", "net", "stats", "play"]) {
     $("view-" + n).hidden = n !== name;
     $("tab-" + n).setAttribute("aria-pressed", n === name);
   }
-  $("finder").hidden = name === "stats";
+  $("finder").hidden = name === "stats" || name === "play";
   net.show(name === "net");
   stats.show(name === "stats");
+  play.show(name === "play");
 }
 $("tab-map").onclick = () => view("map");
 $("tab-net").onclick = () => view("net");
 $("tab-stats").onclick = () => view("stats");
+$("tab-play").onclick = () => view("play");
 
 // ---------------------------------------------------------------- start
 if (!crests.some(Boolean)) $("grouped").textContent = "grouped by club";
@@ -1181,11 +1368,18 @@ const links = d3.sum(adj, m => m.size) / 2;
 $("intro").textContent = "Find the shortest chain of teammates between any two of " + P.length.toLocaleString()
   + " players, from 1992 to now. " + links.toLocaleString() + " pairs have shared a squad.";
 layout();
+const dare = location.hash.match(/^#play-(\d+)-(\d+)$/);   // read before setPair changes the address
 const hash = location.hash.match(/^#(\d+)-(\d+)$/);
 const fromHash = hash && byId.has(+hash[1]) && byId.has(+hash[2]) ? [+hash[1], +hash[2]] : null;
 const shearer = P.findIndex(p => p.name === "Alan Shearer"), haaland = P.findIndex(p => p.name === "Erling Haaland");
 if (fromHash) setPair(byId.get(fromHash[0]), byId.get(fromHash[1]));
 else setPair(shearer < 0 ? 0 : shearer, haaland < 0 ? 1 : haaland);
+
+if (dare) {
+  if (byId.has(+dare[1]) && byId.has(+dare[2])) play.challenge(byId.get(+dare[1]), byId.get(+dare[2]));
+  view("play");
+}
+addEventListener("hashchange", () => location.reload());
 
 let lastW = W;
 new ResizeObserver(() => { const w = $("mapbox").clientWidth; if (w && w !== lastW) { lastW = w; layout(); draw(); } }).observe($("mapbox"));
