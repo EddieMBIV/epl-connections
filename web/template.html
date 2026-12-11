@@ -259,7 +259,8 @@ footer { margin-top: 18px; max-width: 75ch; }
 </main>
 
 <script id="data" type="application/json">__DATA__</script>
-<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"
+  onerror="document.getElementById('intro').textContent = 'Couldn’t load the charting library (D3). Check your internet connection and reload the page.'"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -715,14 +716,14 @@ const net = (() => {
   const size = p => 2.5 + 7 * Math.pow(Math.min(p.degree, 450) / 450, 1.2);
 
   const label = () => { $("netcount").textContent = nodes.length.toLocaleString() + " players shown, with their strongest links"; };
-  // Big networks are laid out in short bursts behind a progress message, so the page keeps responding.
+  // The layout is worked out in short bursts behind a progress message, so the page keeps
+  // responding (even the default one takes a few seconds on a phone).
   let busy = false, job = 0;
   function build() {
-    const mine = ++job, big = P.filter(p => p.seasons >= minSeasons).length > 1000;
+    const mine = ++job, n = P.filter(p => p.seasons >= minSeasons).length;
     busy = true; hover = -1; tip.hidden = true;
     if (sim) sim.stop();
-    if (!big) { $("netbusy").hidden = true; prepare(); sim.tick(160); finish(); return; }
-    const ticks = minSeasons === 1 ? 100 : 130;
+    const ticks = minSeasons === 1 ? 100 : n > 1000 ? 130 : 160;
     let done = 0;
     const say = () => { $("netbusy").textContent = "Arranging players… " + Math.round(100 * done / ticks) + "%"; };
     $("netbusy").hidden = false; say();
@@ -1429,7 +1430,7 @@ const play = (() => {
   $("pmap").onclick = () => { setPair(from, to); view("map"); window.scrollTo(0, 0); };
   $("pshare").onclick = () => copyLink($("pshare"), from, to);
   return {
-    challenge,
+    challenge, say,
     show(on) {                          // the address bar follows the tab
       if (!on) setHash(state.from >= 0 && state.to >= 0 ? "#" + P[state.from].id + "-" + P[state.to].id : "");
       else if (from < 0) fresh();
@@ -1468,8 +1469,9 @@ if (fromHash) setPair(byId.get(fromHash[0]), byId.get(fromHash[1]));
 else setPair(shearer < 0 ? 0 : shearer, haaland < 0 ? 1 : haaland);
 
 if (dare) {
-  if (byId.has(+dare[1]) && byId.has(+dare[2])) play.challenge(byId.get(+dare[1]), byId.get(+dare[2]));
+  const ok = byId.has(+dare[1]) && byId.has(+dare[2]) && play.challenge(byId.get(+dare[1]), byId.get(+dare[2]));
   view("play");
+  if (!ok) play.say("That challenge link didn't work, so here's a new game instead.");
 }
 addEventListener("hashchange", () => location.reload());
 
