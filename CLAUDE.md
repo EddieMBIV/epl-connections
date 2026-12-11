@@ -49,7 +49,7 @@ include unused players), not "played together".
 1. ~~Build player_club_season.csv~~ (done, Dec 2026).
 2. ~~`src/build_graph.py`~~ (done).
 3. ~~Shortest path with name lookup~~ (done, `src/paths.py`).
-4. Centrality stats (degree, closeness) → "most connected PL player".
+4. ~~Centrality stats~~ (done, `src/centrality.py` → `data/centrality.csv`, ~5 min).
 5. Interactive viz: pyvis first, then D3/sigma.js page.
 
 ## Setup
