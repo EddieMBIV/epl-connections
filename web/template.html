@@ -7,18 +7,10 @@
 <!-- Built by src/build_site.py, which replaces the data placeholder below. -->
 <style>
 :root {
-  color-scheme: light;
-  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
-  --grid: #e7e7e7; --axis: #c2c2c2; --dot: #c2c2c2; --mate: #257de0; --path: #f47230;
-  --border: rgba(11,11,11,.10); --wash: #f1f1f1;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
-    --grid: #303030; --axis: #474747; --dot: #555555; --mate: #338ced; --path: #e76624;
-    --border: rgba(255,255,255,.10); --wash: #262626;
-  }
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --dot: #555555; --mate: #338ced; --path: #e76624;
+  --border: rgba(255,255,255,.10); --wash: #262626;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -41,6 +33,8 @@ input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--axis
 .options li span { display: block; font-size: 12px; color: var(--ink-2); }
 .options li[aria-selected="true"], .options li:hover { background: var(--wash); }
 .options li.none { cursor: default; color: var(--ink-2); }
+.tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.tabs [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--page); font-weight: 600; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; min-width: 0; }
 .columns { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: start; margin-bottom: 16px; }
 @media (max-width: 800px) { .columns { grid-template-columns: minmax(0, 1fr); } }
@@ -63,10 +57,12 @@ input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--axis
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); margin-top: 6px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; }
-#mapbox { position: relative; }
+#mapbox, #netbox { position: relative; }
+select { font: inherit; color: inherit; height: 34px; padding: 0 8px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); font-size: 14px; }
+.zoom { flex-wrap: wrap; align-items: center; }
 canvas { display: block; width: 100%; touch-action: pan-y; }
-#tip { position: absolute; z-index: 4; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 13px; max-width: 260px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
-#tip b { display: block; }
+.tip { position: absolute; z-index: 4; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 13px; max-width: 260px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+.tip b { display: block; }
 footer { margin-top: 18px; max-width: 75ch; }
 [hidden] { display: none !important; }
 </style>
@@ -91,7 +87,38 @@ footer { margin-top: 18px; max-width: 75ch; }
     <section class="card" id="panel"></section>
   </div>
 
-  <section class="card">
+  <div class="tabs" role="group" aria-label="View">
+    <button class="btn" id="tab-map" aria-pressed="true">Player map</button>
+    <button class="btn" id="tab-net" aria-pressed="false">Club network</button>
+  </div>
+
+  <section class="card" id="view-net" hidden>
+    <div class="maphead">
+      <div>
+        <h2 style="margin:0">How clubs connect</h2>
+        <p class="muted small">Each dot is a player, in their main club's color, grouped on its crest. Hover to see a player's teammates, click to select, or drag a dot.</p>
+        <p class="muted small"><span id="netcount"></span>. Bigger dot: more teammates. Orange line: shortest chain.</p>
+      </div>
+      <div class="zoom">
+        <label class="small muted" for="minseasons">Seasons played</label>
+        <select id="minseasons">
+          <option value="10">10 or more</option>
+          <option value="8" selected>8 or more</option>
+          <option value="6">6 or more</option>
+          <option value="4">4 or more</option>
+        </select>
+        <button class="btn" id="nzin" aria-label="Zoom in on the network">+</button>
+        <button class="btn" id="nzout" aria-label="Zoom out of the network">−</button>
+        <button class="btn" id="nzreset">Reset</button>
+      </div>
+    </div>
+    <div id="netbox">
+      <canvas id="net" role="img" aria-label="Network of players grouped by club. Use the search boxes to explore the same data by keyboard."></canvas>
+      <div id="nettip" class="tip" hidden></div>
+    </div>
+  </section>
+
+  <section class="card" id="view-map">
     <div class="maphead">
       <div>
         <h2 style="margin:0">Every player, by club and era</h2>
@@ -111,7 +138,7 @@ footer { margin-top: 18px; max-width: 75ch; }
     </div>
     <div id="mapbox">
       <canvas id="map" role="img" aria-label="Map of every Premier League player by club and era. Use the search boxes to explore the same data by keyboard."></canvas>
-      <div id="tip" hidden></div>
+      <div id="tip" class="tip" hidden></div>
     </div>
   </section>
 
@@ -360,6 +387,7 @@ function select(i) {
   $("mate-key").hidden = i < 0;
   if (i >= 0) $("mate-label").textContent = "Teammates of " + P[i].name;
   draw();
+  net.refresh();
 }
 
 // ---------------------------------------------------------------- map
@@ -418,8 +446,14 @@ $("zin").onclick = () => zoom.scaleBy(d3.select(canvas), 1.6);
 $("zout").onclick = () => zoom.scaleBy(d3.select(canvas), 1 / 1.6);
 $("zreset").onclick = () => zoom.transform(d3.select(canvas), d3.zoomIdentity);
 
-function draw() {
-  if (!T) return;
+let drawQueued = false;
+function draw() {                      // at most one redraw per screen refresh
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => { drawQueued = false; drawNow(); });
+}
+function drawNow() {
+  if (!T || !W) return;
   const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
   const sx = p => T.applyX(p.bx), sy = p => T.applyY(p.by), grow = Math.sqrt(T.k);
   const radius = p => (1.3 + 1.7 * Math.sqrt(Math.min(p.degree, 450) / 450)) * grow;
@@ -471,6 +505,12 @@ function draw() {
   years.forEach(y => { const x = T.applyX(xScale(y)); if (x > G + 12 && x < W - 12) { ctx.fillText(y, x, 11); ctx.fillText(y, x, H - 11); } });
 }
 
+function showTip(tip, p, [mx, my], w, h) {
+  tip.replaceChildren(el("b", "", p.name), el("span", "", p.degree + " teammates"), el("br"), el("span", "muted", p.sub));
+  tip.hidden = false;
+  tip.style.left = Math.max(0, Math.min(mx + 14, w - tip.offsetWidth)) + "px";
+  tip.style.top = Math.max(0, my + 16 + tip.offsetHeight > h ? my - tip.offsetHeight - 10 : my + 16) + "px";
+}
 function nearest(e) {
   const [mx, my] = d3.pointer(e, canvas);
   if (mx < G || my < TOP) return null;
@@ -481,14 +521,281 @@ canvas.addEventListener("pointermove", e => {
   const p = nearest(e), tip = $("tip");
   canvas.style.cursor = p ? "pointer" : "default";
   if (!p || e.pointerType === "touch") { tip.hidden = true; return; }
-  tip.replaceChildren(el("b", "", p.name), el("span", "", p.degree + " teammates"), el("br"), el("span", "muted", p.sub));
-  tip.hidden = false;
-  const [mx, my] = d3.pointer(e, canvas);
-  tip.style.left = Math.max(0, Math.min(mx + 14, W - tip.offsetWidth)) + "px";
-  tip.style.top = Math.max(0, my + 16 + tip.offsetHeight > H ? my - tip.offsetHeight - 10 : my + 16) + "px";
+  showTip(tip, p, d3.pointer(e, canvas), W, H);
 });
 canvas.addEventListener("pointerleave", () => $("tip").hidden = true);
 canvas.addEventListener("click", e => { if (!e.defaultPrevented) { const p = nearest(e); select(p ? byId.get(p.id) : -1); } });
+
+// ---------------------------------------------------------------- network
+// Force-directed view: one cluster per club, pulled towards the club where each
+// player spent most seasons, and a little towards their other clubs.
+const net = (() => {
+  const cv = $("net"), c2 = cv.getContext("2d"), tip = $("nettip");
+  let WN = 0, HN = 820, t = d3.zoomIdentity, nodes = [], links = [], hubs = [], hover = -1, sim = null, home = t;
+  const at = new Map();                 // player index -> node (keeps its place when the filter changes)
+  let shown = new Set(), minSeasons = 8;
+
+  // Crests. Nearly black ones would vanish on the dark page, so they're drawn in white.
+  const crests = DATA.logos.map(src => {
+    if (!src) return null;
+    const out = { img: null }, im = new Image();
+    im.onload = () => {
+      const k = document.createElement("canvas"); k.width = im.width; k.height = im.height;
+      const g = k.getContext("2d"); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, k.width, k.height).data;
+      let sum = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { sum += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; n++; }
+      if (n && sum / n < 45) { g.globalCompositeOperation = "source-in"; g.fillStyle = "#fff"; g.fillRect(0, 0, k.width, k.height); }
+      out.img = k; if (WN) paint();
+    };
+    im.src = src;
+    return out;
+  });
+
+  const seasonsAt = p => {              // club -> seasons there
+    const m = new Map();
+    p.squads.forEach(s => m.set(SQUADS[s][0], (m.get(SQUADS[s][0]) || 0) + 1));
+    return m;
+  };
+  // Clubs that share more players sit closer together.
+  const shared = new Map();
+  P.forEach(p => { for (const [a, b] of d3.cross(p.clubs, p.clubs)) if (a < b) shared.set(a + "," + b, (shared.get(a + "," + b) || 0) + 1); });
+
+  const size = p => 2.5 + 7 * Math.pow(Math.min(p.degree, 450) / 450, 1.2);
+
+  function build() {
+    const keep = P.map((p, i) => i).filter(i => P[i].seasons >= minSeasons || state.path.includes(i) || i === state.picked);
+    shown = new Set(keep);
+
+    // 1. Place the clubs.
+    const count = d3.rollup(keep, v => v.length, i => P[i].main);
+    const wide = Math.max(.6, Math.min(1.8, WN / HN));
+    hubs = [...count].sort((a, b) => a[0] - b[0]).map(([c, n], k) => ({ c, n, r: 24 + 10.5 * Math.sqrt(n), x: Math.cos(k * 2.4) * 30 * Math.sqrt(k + 1), y: Math.sin(k * 2.4) * 30 * Math.sqrt(k + 1) }));
+    const hubOf = new Map(hubs.map(h => [h.c, h]));
+    const ties = [...shared].map(([k, w]) => { const [a, b] = k.split(",").map(Number); return { source: hubOf.get(a), target: hubOf.get(b), w }; }).filter(l => l.source && l.target);
+    const top = d3.max(ties, l => l.w) || 1;
+    d3.forceSimulation(hubs).stop()
+      .force("ties", d3.forceLink(ties).distance(160).strength(l => .06 * l.w / top))
+      .force("push", d3.forceManyBody().strength(-260))
+      .force("x", d3.forceX().strength(.06 / wide ** 1.5)).force("y", d3.forceY().strength(.06 * wide ** 2.5))
+      .force("apart", d3.forceCollide(h => h.r + 5).iterations(4)).tick(400);
+
+    // 2. Place the players.
+    nodes = keep.map(i => {
+      const p = P[i], h = hubOf.get(p.main), m = seasonsAt(p);
+      let x = 0, y = 0, n = 0;
+      m.forEach((w, c) => { const o = hubOf.get(c); if (o) { x += o.x * w; y += o.y * w; n += w; } });
+      const old = at.get(i), a = i * 2.4;
+      const o = old || { i, p, x: h.x + Math.cos(a) * h.r * .5, y: h.y + Math.sin(a) * h.r * .5 };
+      o.r = size(p); o.tx = .95 * h.x + .05 * x / n; o.ty = .95 * h.y + .05 * y / n;
+      at.set(i, o);
+      return o;
+    });
+
+    // 3. Links: each player's strongest few, inside their club and out of it.
+    const pick = new Map();
+    keep.forEach(i => {
+      const all = [...adj[i]].filter(([j, w]) => shown.has(j) && w >= 2).sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+      const own = all.filter(([j]) => P[j].main === P[i].main).slice(0, 4), far = all.filter(([j]) => P[j].main !== P[i].main).slice(0, 2);
+      [...own, ...far].forEach(([j, w]) => pick.set(Math.min(i, j) + "," + Math.max(i, j), w));
+    });
+    links = [...pick].map(([k, w]) => { const [a, b] = k.split(",").map(Number); return { source: at.get(a), target: at.get(b), w }; });
+
+    if (sim) sim.stop();
+    sim = d3.forceSimulation(nodes).stop()
+      .force("x", d3.forceX(n => n.tx).strength(.22)).force("y", d3.forceY(n => n.ty).strength(.22))
+      .force("link", d3.forceLink(links).distance(36).strength(.004))
+      .force("push", d3.forceManyBody().strength(-14).distanceMax(90))
+      .force("apart", d3.forceCollide(n => n.r + 1.5))
+      .tick(160).on("tick", () => { stale = true; paint(); });
+    stale = true; crestKey = "";
+    $("netcount").textContent = nodes.length.toLocaleString() + " players shown, with their strongest links";
+    sim.alpha(0);
+    paint();
+  }
+
+  // Add a few players without redoing the whole layout.
+  function add(extra) {
+    extra.forEach(i => {
+      const p = P[i], h = hubs.find(h => h.c === p.main), a = i * 2.4;
+      const o = at.get(i) || { i, p, x: h.x + Math.cos(a) * h.r * .5, y: h.y + Math.sin(a) * h.r * .5 };
+      o.r = size(p); o.tx = h.x; o.ty = h.y;
+      at.set(i, o); nodes.push(o); shown.add(i);
+    });
+    sim.nodes(nodes).alpha(.1).tick(8).alpha(0);
+    stale = true;
+    $("netcount").textContent = nodes.length.toLocaleString() + " players shown, with their strongest links";
+  }
+
+  function fit() {
+    const pad = 12, [x0, x1] = d3.extent(hubs.flatMap(h => [h.x - h.r, h.x + h.r])), [y0, y1] = d3.extent(hubs.flatMap(h => [h.y - h.r, h.y + h.r]));
+    const k = Math.min((WN - 2 * pad) / (x1 - x0), (HN - 2 * pad) / (y1 - y0));
+    home = d3.zoomIdentity.translate(WN / 2 - k * (x0 + x1) / 2, HN / 2 - k * (y0 + y1) / 2).scale(k);
+    zoomer.extent([[0, 0], [WN, HN]]).scaleExtent([k * .8, k * 10]);
+    d3.select(cv).call(zoomer.transform, home);
+  }
+
+  // Redraw at most once per screen refresh, however many events ask for it.
+  let queued = false;
+  function paint() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; render(); });
+  }
+  const css = getComputedStyle(document.documentElement), ink = {};
+  const v = n => ink[n] || (ink[n] = css.getPropertyValue(n).trim());
+
+  // Crests and links are the slow part, so each is drawn once into an off-screen
+  // layer that is reused until the view or the dots move. Hovering reuses both.
+  const crestLayer = document.createElement("canvas"), linkLayer = document.createElement("canvas");
+  let stale = true, crestKey = "";
+  function layer(cvs, dpr) {
+    if (cvs.width !== cv.width || cvs.height !== cv.height) { cvs.width = cv.width; cvs.height = cv.height; }
+    const g = cvs.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, WN, HN);
+    return g;
+  }
+
+  function render() {
+    if (!nodes.length || !WN) return;
+    const dpr = window.devicePixelRatio || 1;
+    c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c2.fillStyle = v("--surface"); c2.fillRect(0, 0, WN, HN);
+    const focus = hover >= 0 ? hover : state.picked, lit = focus >= 0 ? adj[focus] : null;
+    const X = n => t.applyX(n.x), Y = n => t.applyY(n.y);
+
+    // Crests behind each club's players (these only move when the view does).
+    const key = [t.k, t.x, t.y, cv.width, hubs.length, crests.filter(c => c && c.img).length].join();
+    if (key !== crestKey) {
+      crestKey = key;
+      const g = layer(crestLayer, dpr);
+      hubs.forEach(h => {
+        const im = crests[h.c] && crests[h.c].img;
+        if (!im) return;
+        const f = 1.75 * h.r * t.k / Math.max(im.width, im.height), x = t.applyX(h.x), y = t.applyY(h.y);
+        g.drawImage(im, x - im.width * f / 2, y - im.height * f / 2, im.width * f, im.height * f);
+      });
+    }
+    if (stale) {
+      stale = false;
+      const g = layer(linkLayer, dpr);
+      g.lineWidth = 1; g.strokeStyle = "rgba(255,255,255,.11)";
+      // One stroke per link: a single path holding them all makes the browser work
+      // out every crossing, which is far slower.
+      links.forEach(l => { g.beginPath(); g.moveTo(X(l.source), Y(l.source)); g.lineTo(X(l.target), Y(l.target)); g.stroke(); });
+    }
+    c2.globalAlpha = .34; c2.drawImage(crestLayer, 0, 0, WN, HN);
+    c2.globalAlpha = lit ? .3 : 1; c2.drawImage(linkLayer, 0, 0, WN, HN);
+    c2.strokeStyle = "#fff"; c2.lineWidth = 1;
+    if (lit && at.has(focus)) {
+      const f = at.get(focus);
+      c2.globalAlpha = .28;
+      nodes.forEach(n => { if (lit.has(n.i)) { c2.beginPath(); c2.moveTo(X(f), Y(f)); c2.lineTo(X(n), Y(n)); c2.stroke(); } });
+    }
+    const disc = (n, r, color) => { c2.fillStyle = color; c2.beginPath(); c2.arc(X(n), Y(n), r, 0, 2 * Math.PI); c2.fill(); };
+    nodes.forEach(n => {
+      c2.globalAlpha = lit && n.i !== focus && !lit.has(n.i) ? .15 : .92;
+      disc(n, n.r * t.k, DATA.colors[n.p.main]);
+    });
+    c2.globalAlpha = 1;
+
+    const chain = state.path.filter(i => shown.has(i)).map(i => at.get(i));
+    c2.strokeStyle = v("--path"); c2.lineWidth = 2.5; c2.lineJoin = "round"; c2.beginPath();
+    chain.forEach((n, k) => k ? c2.lineTo(X(n), Y(n)) : c2.moveTo(X(n), Y(n)));
+    c2.stroke();
+    const ring = n => { const r = Math.max(6, n.r * t.k); disc(n, r + 4, v("--surface")); disc(n, r + 2.5, v("--path")); disc(n, r, DATA.colors[n.p.main]); };
+    chain.forEach(ring);
+
+    c2.textAlign = "center"; c2.textBaseline = "middle";
+    c2.font = "600 13px system-ui, 'Segoe UI', sans-serif";
+    const named = [...new Set([...chain, ...(focus >= 0 && at.has(focus) ? [at.get(focus)] : [])])], placed = [];
+    named.forEach(n => {
+      const w = c2.measureText(n.p.name).width, gap = Math.max(6, n.r * t.k) + 15;
+      const x = Math.max(w / 2 + 4, Math.min(WN - w / 2 - 4, X(n)));
+      const y = [Y(n) - gap, Y(n) + gap, Y(n) - gap - 20, Y(n) + gap + 20].find(y => placed.every(q => Math.abs(q.y - y) > 18 || Math.abs(q.x - x) > (q.w + w) / 2 + 6)) ?? Y(n) - gap;
+      placed.push({ x, y, w });
+      c2.globalAlpha = .88; c2.fillStyle = v("--surface"); c2.fillRect(x - w / 2 - 4, y - 9, w + 8, 18);
+      c2.globalAlpha = 1; c2.fillStyle = v("--ink"); c2.fillText(n.p.name, x, y);
+    });
+  }
+
+  const under = e => {                  // player under the pointer
+    const [mx, my] = t.invert(d3.pointer(e, cv));
+    let best = null, gap = 9 / t.k;
+    nodes.forEach(n => { const d = Math.hypot(n.x - mx, n.y - my) - n.r; if (d < gap) { gap = d; best = n; } });
+    return best;
+  };
+  const zoomer = d3.zoom()
+    .filter(e => e.type === "wheel" ? e.ctrlKey || e.metaKey
+      : e.type.startsWith("touch") ? e.touches.length > 1 || t.k > home.k * 1.05 : !e.button)
+    .on("zoom", e => { t = e.transform; stale = true; cv.style.touchAction = t.k > home.k * 1.05 ? "none" : "pan-y"; tip.hidden = true; paint(); });
+  const drag = d3.drag()
+    .filter(e => !e.button && !e.ctrlKey && !e.type.startsWith("touch"))
+    .subject(e => { const n = under(e.sourceEvent); return n && { x: t.applyX(n.x), y: t.applyY(n.y), n }; })
+    .on("drag", e => {
+      const n = e.subject.n;
+      if (n.fx == null) sim.alphaTarget(.2).restart();
+      n.fx = t.invertX(e.x); n.fy = t.invertY(e.y); tip.hidden = true;
+    })
+    .on("end", e => { sim.alphaTarget(0); e.subject.n.fx = e.subject.n.fy = null; });
+  d3.select(cv).call(drag).call(zoomer).on("dblclick.zoom", null);
+
+  cv.addEventListener("pointermove", e => {
+    if (e.pointerType === "touch" || e.buttons) return;
+    const n = under(e), h = n ? n.i : -1;
+    cv.style.cursor = n ? "pointer" : "grab";
+    if (n) showTip(tip, n.p, d3.pointer(e, cv), WN, HN); else tip.hidden = true;
+    if (h !== hover) { hover = h; paint(); }
+  });
+  cv.addEventListener("pointerleave", () => { tip.hidden = true; if (hover >= 0) { hover = -1; paint(); } });
+  cv.addEventListener("click", e => { if (e.defaultPrevented) return; const n = under(e); select(n ? n.i : -1); });
+  $("nzin").onclick = () => zoomer.scaleBy(d3.select(cv), 1.6);
+  $("nzout").onclick = () => zoomer.scaleBy(d3.select(cv), 1 / 1.6);
+  $("nzreset").onclick = () => fit();
+  $("minseasons").onchange = e => { minSeasons = +e.target.value; build(); fit(); };
+
+  // Built the first time it's opened; later just refitted if the width changed.
+  let dirty = true, open = false;
+  function sizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    WN = $("netbox").clientWidth; HN = Math.max(400, Math.min(820, WN * .75));
+    cv.width = WN * dpr; cv.height = HN * dpr; cv.style.height = HN + "px";
+  }
+  function refresh() {                 // after a new chain or selection
+    if (!open) { dirty = true; return; }
+    const need = [...state.path, state.picked].filter(i => i >= 0);
+    const extra = [...new Set(need)].filter(i => !shown.has(i));
+    if (extra.some(i => !hubs.some(h => h.c === P[i].main))) { build(); fit(); return; }
+    if (extra.length) add(extra);
+    paint();
+  }
+  new ResizeObserver(() => {
+    const w = $("netbox").clientWidth;
+    if (!open || !w || w === WN) return;
+    const first = !nodes.length;
+    sizeCanvas();
+    if (first) build();
+    fit();
+  }).observe($("netbox"));
+  return {
+    show(on) {
+      open = on;
+      if (!on) { if (sim) sim.stop(); return; }
+      if (!nodes.length) { sizeCanvas(); build(); fit(); } else if (dirty) refresh();
+      dirty = false;
+    },
+    refresh,
+  };
+})();
+function view(name) {
+  for (const n of ["map", "net"]) {
+    $("view-" + n).hidden = n !== name;
+    $("tab-" + n).setAttribute("aria-pressed", n === name);
+  }
+  net.show(name === "net");
+}
+$("tab-map").onclick = () => view("map");
+$("tab-net").onclick = () => view("net");
 
 // ---------------------------------------------------------------- start
 const links = d3.sum(adj, m => m.size) / 2;
@@ -503,7 +810,6 @@ else setPair(shearer < 0 ? 0 : shearer, haaland < 0 ? 1 : haaland);
 
 let lastW = W;
 new ResizeObserver(() => { const w = $("mapbox").clientWidth; if (w && w !== lastW) { lastW = w; layout(); draw(); } }).observe($("mapbox"));
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
 </script>
 </body>
 </html>

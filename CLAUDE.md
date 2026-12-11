@@ -28,6 +28,8 @@ Run `python src/build_dataset.py` from the project root → `player_club_season.
 - `src/build_site.py` + `web/template.html` — `python src/build_site.py` →
   `data/epl_connections.html`, the interactive D3 page. Edit the template, not the output.
   Its path finder and overlap rule mirror `paths.py`/`build_graph.py`; keep them in sync.
+- `src/fetch_logos.py` — club crests from Wikipedia → `raw/logos/`, inlined into the page
+  for the club network. Trademarked/fair-use: never commit them; check before publishing.
 - `src/viz_pyvis.py` — `python src/viz_pyvis.py "James Milner"` → quick pyvis network of
   one player's closest teammates.
 - `src/fbref_scrape.py` — original FBref scraper. Unused: FBref returned 403 on the

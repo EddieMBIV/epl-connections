@@ -8,6 +8,7 @@ teammate links. The browser works the links out from the squads with the same
 overlap rule as build_graph.py, which keeps the file small.
 """
 
+import base64
 import json
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from build_graph import INPUT, OUT_DIR
 
 TEMPLATE = Path("web/template.html")
 OUTPUT = OUT_DIR / "epl_connections.html"
+LOGO_DIR = Path("raw/logos")  # from fetch_logos.py; the page works without it
 
 SHORT_NAMES = {
     "Brighton and Hove Albion": "Brighton",
@@ -32,8 +34,35 @@ SHORT_NAMES = {
 }
 
 
+# Club colors, lightened where needed to show up on the dark page. Keyed by short name.
+COLORS = {
+    "Arsenal": "#ef4444", "Aston Villa": "#b0476f", "Barnsley": "#e5484d", "Birmingham City": "#3b82f6",
+    "Blackburn Rovers": "#4f8ff7", "Blackpool": "#f97316", "Bolton Wanderers": "#5b7fd6",
+    "Bournemouth": "#d9363e", "Bradford City": "#c2703d", "Brentford": "#e5383b", "Brighton": "#3b8eea",
+    "Burnley": "#a3476b", "Cardiff City": "#3b7de0", "Charlton Athletic": "#e0403f", "Chelsea": "#3f6ff0",
+    "Coventry City": "#7cc4f0", "Crystal Palace": "#4a7be8", "Derby County": "#d4d4d4",
+    "Everton": "#4169e1", "Fulham": "#e6e6e6", "Huddersfield Town": "#5aa9e6", "Hull City": "#f59e0b",
+    "Ipswich Town": "#4b74e0", "Leeds United": "#f2d544", "Leicester City": "#3f7ff0",
+    "Liverpool": "#dc2f3e", "Luton Town": "#f78f1e", "Man City": "#7cc3ee", "Man United": "#e0342b",
+    "Middlesbrough": "#e04545", "Newcastle United": "#c9c9c9", "Norwich City": "#f5e03b",
+    "Nottingham Forest": "#e53935", "Oldham Athletic": "#4a90d9", "Portsmouth": "#4a6ee0",
+    "QPR": "#5b8def", "Reading": "#4f7fe0", "Sheffield Utd": "#ee4040", "Sheffield Wed": "#4f86e8",
+    "Southampton": "#e8463f", "Stoke City": "#e6484f", "Sunderland": "#ec3b3f", "Swansea City": "#e8e8e8",
+    "Swindon Town": "#d63c3c", "Tottenham": "#aab6d8", "Watford": "#fbe13a", "West Brom": "#6b86c9",
+    "West Ham": "#b1506b", "Wigan Athletic": "#3f82e0", "Wimbledon": "#f0d23c", "Wolves": "#fdb913",
+}
+
+
 def short_club(name: str) -> str:
     return SHORT_NAMES.get(name) or name.removeprefix("AFC ").removesuffix(" AFC").removesuffix(" FC")
+
+
+def logo(club_id: int) -> str:
+    """The club's crest as an inline image, or "" if it hasn't been downloaded."""
+    path = LOGO_DIR / f"{club_id}.png"
+    if not path.exists():
+        return ""
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
 def site_data() -> dict:
@@ -55,6 +84,8 @@ def site_data() -> dict:
     return {
         "players": [[int(pid), name] for pid, name in names.items()],
         "clubs": clubs.tolist(),
+        "colors": [COLORS.get(c, "#999999") for c in clubs],
+        "logos": [logo(cid) for cid in clubs.index],
         "squads": squads,   # [club, season start year, [player indexes]]
         "dates": dates,     # "squad:player" -> [arrived, left], mid-season moves only
     }
