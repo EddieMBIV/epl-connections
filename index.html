@@ -1214,8 +1214,16 @@ const stats = (() => {
 // ---------------------------------------------------------------- game
 // Name a teammate of the last player in the chain until one is a teammate of the target.
 const play = (() => {
-  // A long career stands in for "well known".
-  const LEVELS = [["Easy", 12, 2, 2], ["Medium", 8, 3, 3], ["Hard", 3, 3, 9]];   // name, seasons, steps from, to
+  // Easy: 8+ seasons at Arsenal, Chelsea, Everton, Liverpool, Man City, Man United or
+  // Tottenham (Transfermarkt ids), leaving out little-known squad players, and at least
+  // EASY_LINKS players from that same list who were teammates of both.
+  const BIG = new Set([11, 631, 29, 31, 281, 985, 148].map(id => DATA.clubIds.indexOf(id))), EASY_LINKS = 5;
+  const LITTLE_KNOWN = new Set([3190, 3120, 26168, 9976, 13886, 28810, 14555, 110860, 145922, 236510, 282823, 428016, 4053,
+    4046, 104903, 102495, 102510, 135911, 4137, 3171, 34130, 39532, 42413, 9221, 9423, 3538, 126321, 253341, 348623, 9832]);
+  const famous = d3.range(P.length).filter(i => !LITTLE_KNOWN.has(P[i].id)
+    && new Set(P[i].squads.filter(s => BIG.has(SQUADS[s][0])).map(s => SQUADS[s][1])).size >= 8);
+  // Elsewhere, a long career stands in for "well known".
+  const LEVELS = [["Easy"], ["Medium", 8, 3, 3], ["Hard", 3, 3, 9]];   // name, seasons, steps from, to
   let level = 0, from = -1, to = -1, best = 0, chain = [], misses = 0, hints = 0, hinted = -1, over = false, won = false;
   const last = () => chain[chain.length - 1], any = a => a[Math.floor(Math.random() * a.length)];
   const count = (n, one, many) => n + " " + (n === 1 ? one : many);
@@ -1232,7 +1240,15 @@ const play = (() => {
     setHash("#play-" + P[a].id + "-" + P[b].id);
     say(""); combo.set(-1); show();
   }
+  function freshEasy() {
+    for (;;) {
+      const a = any(famous), ends = famous.filter(b => b !== a && !adj[a].has(b)
+        && famous.filter(i => adj[a].has(i) && adj[b].has(i)).length >= EASY_LINKS);
+      if (ends.length) return begin(a, any(ends));
+    }
+  }
   function fresh() {
+    if (level === 0) return freshEasy();
     const [, seasons, lo, hi] = LEVELS[level], pool = d3.range(P.length).filter(i => P[i].seasons >= seasons);
     for (;;) {
       const a = any(pool), d = distances(a), ends = pool.filter(i => d[i] >= lo && d[i] <= hi);
