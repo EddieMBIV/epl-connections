@@ -13,6 +13,7 @@
   --border: rgba(255,255,255,.10); --wash: #262626;
 }
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }  /* a scrollbar appearing must not resize (and redraw) the page */
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 48px; }
 h1 { font-size: 26px; line-height: 1.2; margin: 0 0 4px; }
@@ -52,6 +53,11 @@ summary { cursor: pointer; color: var(--ink-2); }
 .crest { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; margin-left: 6px; }
 .crest.white { filter: brightness(0) invert(1); }
 .crests { display: inline-flex; flex-wrap: wrap; gap: 4px 0; margin-left: 4px; vertical-align: middle; }
+.more::before { content: "▸"; display: inline-block; width: 1em; color: var(--ink-2); }
+.more[aria-expanded="true"]::before { content: "▾"; }
+.who-list { list-style: none; margin: 2px 0 8px; padding: 4px 0 4px 12px; border-left: 2px solid var(--axis); }
+.who-list li { padding: 2px 0; }
+.who-list span { display: block; }
 .swap { color: var(--ink-2); margin-left: 6px; }
 .star, text.star { color: #f5c518; fill: #f5c518; }
 .warn { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px; margin-bottom: 12px; border: 1px solid #fbb315; border-radius: 8px; font-size: 14px; }
@@ -111,7 +117,7 @@ footer { margin-top: 18px; max-width: 75ch; }
     <div class="combo" id="combo-from"></div>
     <div class="combo" id="combo-to"></div>
     <button class="btn" id="swap">Swap</button>
-    <button class="btn" id="random">Random pair</button>
+    <button class="btn" id="random"><span aria-hidden="true">🎲</span> Random pair</button>
     <button class="btn" id="clear">Clear</button>
   </div>
 
@@ -1081,7 +1087,7 @@ const stats = (() => {
       logos.append(...P[at(i)].clubs.map(crestImg)); s.append(person(i), logos);
       return [s, num(n)];
     })));
-    const k = card("Clubs that share the most players");
+    const k = card("Clubs that share the most players", "Select a row to see the players.");
     const pickers = el("div", "tabs mini"), list = el("div");
     pickers.setAttribute("role", "group"); pickers.setAttribute("aria-label", "How many clubs");
     const fill = () => {
@@ -1092,7 +1098,23 @@ const stats = (() => {
           if (m) { const arrow = el("span", "swap", "↔︎"); arrow.setAttribute("aria-hidden", "true"); logos.append(arrow); }
           logos.append(crestImg(DATA.clubIds.indexOf(id)));
         });
-        s.append(names.slice(0, -1).join(", ") + " and " + names[names.length - 1] + " ", logos);
+        const open = el("button", "link more", names.slice(0, -1).join(", ") + " and " + names[names.length - 1]);
+        open.setAttribute("aria-expanded", "false");
+        open.onclick = () => {         // show or hide the players behind the number
+          const row = open.closest("tr"), was = open.getAttribute("aria-expanded") === "true";
+          open.setAttribute("aria-expanded", String(!was));
+          if (was) { row.nextElementSibling.remove(); return; }
+          const cs = ids.map(id => DATA.clubIds.indexOf(id));
+          const tr = el("tr"), td = el("td"), ul = el("ul", "who-list");
+          td.colSpan = 2;
+          P.filter(p => cs.every(c => p.clubs.includes(c))).sort((a, b) => d3.ascending(a.name, b.name)).forEach(p => {
+            const li = el("li");
+            li.append(person(p.id), el("span", "muted small", describe(p.squads.filter(s => cs.includes(SQUADS[s][0])))));
+            ul.append(li);
+          });
+          td.append(ul); tr.append(td); row.after(tr);
+        };
+        s.append(open, " ", logos);
         return [s, num(n)];
       })));
     };
@@ -1103,8 +1125,10 @@ const stats = (() => {
     l.append(clubTable());
 
     const open = [...box.querySelectorAll("details")].map(x => x.open);
+    const shown = [...box.querySelectorAll(".more")].map(x => x.getAttribute("aria-expanded") === "true");
     box.replaceChildren(tiles, grid(a, b, c, d), grid(e, f, g, k), l);
     box.querySelectorAll("details").forEach((x, n) => { x.open = !!open[n]; });
+    box.querySelectorAll(".more").forEach((x, n) => { if (shown[n]) x.click(); });
     charts.forEach(fn => fn());
   }
   new ResizeObserver(() => { const w = box.clientWidth; if (w && width && w !== width) render(); }).observe(box);
